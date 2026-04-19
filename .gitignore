@@ -1,6 +1,6 @@
-# Binaries
+# Binaries (compiled executables in root only)
 search_api_router
-server
+./server
 
 # Database files
 data/*.db
