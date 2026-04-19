@@ -56,6 +56,7 @@ func (h *Context7Handler) Name() string {
 
 // Search performs a search using Context7 API
 func (h *Context7Handler) Search(query string, token string) (*models.SearchResponse, error) {
+	fmt.Printf("[DEBUG] Context7 Search: Starting search for query='%s'\n", query)
 	// Step 1: Search for libraries matching the query
 	searchURL := fmt.Sprintf("%s/api/v2/libs/search?libraryName=%s&query=%s",
 		h.apiBase,
@@ -92,7 +93,10 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 		return nil, fmt.Errorf("failed to decode search response: %w", err)
 	}
 
+	fmt.Printf("[DEBUG] Context7 Search: Step 1 returned %d library matches\n", len(searchResp.Results))
+
 	if len(searchResp.Results) == 0 {
+		fmt.Printf("[DEBUG] Context7 Search: No library matches found, returning empty results\n")
 		return &models.SearchResponse{
 			Service:   h.Name(),
 			Query:     query,
@@ -102,6 +106,7 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 	}
 
 	// Step 2: Get documentation context for the best match
+	fmt.Printf("[DEBUG] Context7 Search: Best match ID=%s Title=%s\n", searchResp.Results[0].ID, searchResp.Results[0].Title)
 	bestMatch := searchResp.Results[0]
 	contextURL := fmt.Sprintf("%s/api/v2/context?libraryId=%s&query=%s&type=json",
 		h.apiBase,
@@ -143,6 +148,9 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 		return nil, fmt.Errorf("failed to decode context response: %w", err)
 	}
 
+	fmt.Printf("[DEBUG] Context7 Search: Step 2 returned %d code snippets, %d info snippets\n",
+		len(contextResp.CodeSnippets), len(contextResp.InfoSnippets))
+
 	// Convert to unified response
 	var results []models.SearchResult
 
@@ -167,6 +175,8 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 			Score:   1.0,
 		})
 	}
+
+	fmt.Printf("[DEBUG] Context7 Search: Total results=%d, returning response\n", len(results))
 
 	return &models.SearchResponse{
 		Service:   h.Name(),

@@ -157,6 +157,7 @@ func (m *MCPServer) handleSearch(service, query string, startTime time.Time) *To
 		var results []models.SearchResult
 		if cachedEntry.ResultsJSON != nil {
 			if err := json.Unmarshal([]byte(*cachedEntry.ResultsJSON), &results); err != nil {
+				fmt.Printf("[DEBUG] Cache Retrieve: JSON decode failed, using fallback\n")
 				// Fallback to single result if JSON decode fails
 				results = []models.SearchResult{
 					{
@@ -165,8 +166,11 @@ func (m *MCPServer) handleSearch(service, query string, startTime time.Time) *To
 						Snippet: cachedEntry.Snippet,
 					},
 				}
+			} else {
+				fmt.Printf("[DEBUG] Cache Retrieve: Successfully decoded %d results from cache (ID=%d)\n", len(results), cachedEntry.ID)
 			}
 		} else {
+			fmt.Printf("[DEBUG] Cache Retrieve: No ResultsJSON stored, using fallback\n")
 			// Fallback to single result if no JSON stored
 			results = []models.SearchResult{
 				{

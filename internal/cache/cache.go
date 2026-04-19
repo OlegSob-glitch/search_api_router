@@ -2,6 +2,7 @@ package cache
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -84,25 +85,31 @@ func (c *CacheService) ExtractKeywords(query string) []string {
 // Lookup checks if a query result exists in cache
 // Uses hybrid approach: exact match first, then keyword match
 func (c *CacheService) Lookup(query, source string) (*models.CacheEntry, error) {
+	fmt.Printf("[DEBUG] Cache Lookup: Starting lookup for query='%s', source='%s'\n", query, source)
 	// Step 1: Try exact match first (fastest, most accurate)
 	exactEntry, err := c.repo.GetByExactQuery(query, source)
 	if err == nil && exactEntry != nil {
 		// Exact match found - update access count and expiry
 		newExpiresAt := time.Now().AddDate(0, c.retentionMonths, 0)
 		_ = c.repo.UpdateAccessCountAndExpires(exactEntry.ID, newExpiresAt)
+		fmt.Printf("[DEBUG] Cache Lookup: Exact match found (ID=%d)\n", exactEntry.ID)
 		return exactEntry, nil
 	}
+	fmt.Printf("[DEBUG] Cache Lookup: No exact match found\n")
 
 	// Step 2: Fall back to keyword match
 	keywords := c.ExtractKeywords(query)
 	if len(keywords) == 0 {
+		fmt.Printf("[DEBUG] Cache Lookup: No keywords extracted\n")
 		return nil, nil
 	}
+	fmt.Printf("[DEBUG] Cache Lookup: Trying keyword match with keywords=[%s]\n", strings.Join(keywords, ","))
 
 	entries, err := c.repo.GetByKeywords(keywords)
 	if err != nil {
 		return nil, err
 	}
+	fmt.Printf("[DEBUG] Cache Lookup: Found %d entries by keyword\n", len(entries))
 
 	// Find matching entry from the same source
 	for _, entry := range entries {
@@ -110,16 +117,19 @@ func (c *CacheService) Lookup(query, source string) (*models.CacheEntry, error) 
 			// Keyword match found - update access count and expiry
 			newExpiresAt := time.Now().AddDate(0, c.retentionMonths, 0)
 			_ = c.repo.UpdateAccessCountAndExpires(entry.ID, newExpiresAt)
+			fmt.Printf("[DEBUG] Cache Lookup: Keyword match found (ID=%d, source=%s)\n", entry.ID, entry.Source)
 			return entry, nil
 		}
 	}
 
+	fmt.Printf("[DEBUG] Cache Lookup: No matching entry found\n")
 	return nil, nil
 }
 
 // Store saves a search response to cache
 func (c *CacheService) Store(query string, response *models.SearchResponse) error {
 	if response == nil || len(response.Results) == 0 {
+		fmt.Printf("[DEBUG] Cache Store: Skipping - no results to store for query='%s'\n", query)
 		return nil
 	}
 
@@ -151,7 +161,14 @@ func (c *CacheService) Store(query string, response *models.SearchResponse) erro
 		ExpiresAt:   expiresAt,
 	}
 
-	return c.repo.Create(entry)
+	err = c.repo.Create(entry)
+	if err != nil {
+		fmt.Printf("[DEBUG] Cache Store: Error storing entry for query='%s': %v\n", query, err)
+		return err
+	}
+	fmt.Printf("[DEBUG] Cache Store: Stored %d results for query='%s' (service=%s, keywords=%s, JSON size=%d bytes)\n",
+		len(response.Results), query, response.Service, keywordsStr, len(resultsJSONStr))
+	return nil
 }
 
 // Cleanup removes expired cache entries
