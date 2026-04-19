@@ -1,0 +1,241 @@
+{{define "login.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Search API Router</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .login-container {
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #2c3e50;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #333;
+        }
+        input[type="password"], input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .error {
+            color: #e74c3c;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        .info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 4px;
+            font-size: 14px;
+            color: #666;
+        }
+        
+        /* Modal styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 450px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+        .modal h2 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+        }
+        .modal p {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 4px;
+            padding: 12px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #856404;
+        }
+        .token-container {
+            background: #f8f9fa;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-family: monospace;
+            font-size: 14px;
+            word-break: break-all;
+            position: relative;
+        }
+        .token-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+        .token-value {
+            color: #333;
+        }
+        .token-value.masked span:first-child,
+        .token-value.masked span:last-child {
+            opacity: 0.5;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-group button {
+            flex: 1;
+        }
+        .btn-copy {
+            background: #28a745;
+        }
+        .btn-copy:hover {
+            background: #218838;
+        }
+    </style>
+</head>
+<body>
+    {{if .Token}}
+    <!-- Token Display Modal - shown only on first visit when no token exists yet -->
+    <div class="modal-overlay" id="tokenModal">
+        <div class="modal">
+            <h2>🔑 Your Panel Access Token</h2>
+            <p>This token will only be shown once. Please save it securely.</p>
+            
+            <div class="warning">
+                ⚠️ <strong>Important:</strong> Save this token now. You won't be able to see it again!
+            </div>
+            
+            <div class="token-container">
+                <div class="token-label">Your Access Token</div>
+                <div class="token-value masked" id="token-display">{{.Token}}</div>
+            </div>
+            
+            <div class="btn-group">
+                <button class="btn-copy" onclick="copyToken()">📋 Copy</button>
+                <button onclick="closeModal()">OK, I've Saved It</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        function copyToken() {
+            const token = document.getElementById('token-display').textContent;
+            navigator.clipboard.writeText(token).then(() => {
+                alert('Token copied to clipboard!');
+            }).catch(() => {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = token;
+                document.body.appendChild(textArea);
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                alert('Token copied to clipboard!');
+            });
+        }
+        
+        function closeModal() {
+            // Submit acknowledgment to save the token
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/panel/login';
+            
+            const tokenInput = document.createElement('input');
+            tokenInput.type = 'hidden';
+            tokenInput.name = 'token';
+            tokenInput.value = document.getElementById('token-display').textContent;
+            form.appendChild(tokenInput);
+            
+            const acknowledgeInput = document.createElement('input');
+            acknowledgeInput.type = 'hidden';
+            acknowledgeInput.name = 'acknowledge';
+            acknowledgeInput.value = 'true';
+            form.appendChild(acknowledgeInput);
+            
+            document.body.appendChild(form);
+            form.submit();
+        }
+    </script>
+    {{else}}
+    <!-- Login Form - shown when token exists -->
+    <div class="login-container">
+        <h1>Search API Router</h1>
+        {{if .Error}}
+        <div class="error">{{.Error}}</div>
+        {{end}}
+        <form method="POST" action="/panel/login">
+            <div class="form-group">
+                <label for="token">Authentication Token</label>
+                <input type="password" id="token" name="token" required>
+            </div>
+            <button type="submit">Login</button>
+        </form>
+        <div class="info">
+            <p>Enter your panel authentication token to access the management interface.</p>
+        </div>
+    </div>
+    {{end}}
+</body>
+</html>
+{{end}}

@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  search-api-router:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: search-api-router
+    ports:
+      - "8088:8080"
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml:ro
+    environment:
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8080
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - search-network
+
+networks:
+  search-network:
+    driver: bridge

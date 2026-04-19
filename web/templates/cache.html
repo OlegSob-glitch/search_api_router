@@ -1,0 +1,189 @@
+{{define "cache_content"}}
+<div class="card">
+    <h2>{{.Title}}</h2>
+    <p style="margin-bottom: 15px; color: #666;">Total entries: {{len .Entries}}</p>
+
+    <div class="table-container">
+        <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Exact Query</th>
+                <th>URL</th>
+                <th>Title</th>
+                <th>Source</th>
+                <th>Keywords</th>
+                <th>Access Count</th>
+                <th>Expires</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Entries}}
+            <tr class="cache-row" id="row-{{.ID}}">
+                <td>{{.ID}}</td>
+                <td><code>{{if .ExactQuery}}{{.ExactQuery}}{{else}}-{{end}}</code></td>
+                <td><a href="{{.URL}}" target="_blank">{{.URL}}</a></td>
+                <td>{{.Header}}</td>
+                <td><span class="badge badge-primary">{{.Source}}</span></td>
+                <td>{{.Keywords}}</td>
+                <td>{{.AccessCount}}</td>
+                <td>{{.ExpiresAt}}</td>
+                <td>
+                    <button class="btn btn-info" onclick="toggleResults({{.ID}})">Show Results</button>
+                    <button class="btn btn-danger" onclick="deleteCache({{.ID}})">Delete</button>
+                </td>
+            </tr>
+            <tr class="results-row" id="results-{{.ID}}" style="display: none;">
+                <td colspan="9">
+                    <div class="results-container" id="results-container-{{.ID}}">
+                        <div class="results-loading">Loading...</div>
+                    </div>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+.cache-row {
+    cursor: pointer;
+}
+.cache-row:hover {
+    background-color: #f5f5f5;
+}
+.results-row {
+    background-color: #f9f9f9;
+    border-top: 2px solid #ddd;
+}
+.results-container {
+    padding: 15px;
+}
+.results-loading {
+    color: #666;
+    font-style: italic;
+}
+.results-error {
+    color: #dc3545;
+    padding: 10px;
+    background-color: #f8d7da;
+    border-radius: 4px;
+}
+.result-item {
+    margin-bottom: 15px;
+    padding: 10px;
+    background-color: #fff;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+.result-item:last-child {
+    margin-bottom: 0;
+}
+.result-item h4 {
+    margin: 0 0 5px 0;
+    color: #333;
+}
+.result-item h4 a {
+    color: #007bff;
+    text-decoration: none;
+}
+.result-item h4 a:hover {
+    text-decoration: underline;
+}
+.result-item .result-url {
+    color: #666;
+    font-size: 0.9em;
+    margin-bottom: 5px;
+}
+.result-item .result-snippet {
+    color: #555;
+    font-size: 0.95em;
+}
+.btn-info {
+    background-color: #17a2b8;
+    border-color: #17a2b8;
+    color: white;
+    min-width: 80px;
+    margin-right: 5px;
+}
+.btn-info:hover {
+    background-color: #138496;
+    border-color: #117a8b;
+}
+.btn-danger {
+    min-width: 80px;
+}
+</style>
+
+<script>
+function deleteCache(id) {
+    if (confirm('Are you sure you want to delete this cache entry?')) {
+        fetch('/api/cache/delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'id=' + id
+        }).then(() => location.reload());
+    }
+}
+
+function toggleResults(id) {
+    const resultsRow = document.getElementById('results-' + id);
+    const container = document.getElementById('results-container-' + id);
+    
+    // Check if currently hidden (either inline style or default)
+    const isHidden = resultsRow.style.display === 'none' || resultsRow.style.display === '';
+    
+    if (isHidden) {
+        // Load results if not already loaded
+        if (container.innerHTML.trim() === '<div class="results-loading">Loading...</div>') {
+            loadResults(id, container);
+        }
+        resultsRow.style.display = 'table-row';
+    } else {
+        resultsRow.style.display = 'none';
+    }
+}
+
+function loadResults(id, container) {
+    fetch('/api/cache/results/' + id, {
+        credentials: 'include'
+    })
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                container.innerHTML = '<div class="results-error">Error: ' + data.error + '</div>';
+            } else if (data.results && data.results.length > 0) {
+                let html = '<h4 style="margin-top: 0;">Full Cache Results (' + data.results.length + ' items)</h4>';
+                data.results.forEach((result, index) => {
+                    html += '<div class="result-item">';
+                    html += '<h4><a href="' + escapeHtml(result.url) + '" target="_blank">' + escapeHtml(result.title) + '</a></h4>';
+                    html += '<div class="result-url">' + escapeHtml(result.url) + '</div>';
+                    if (result.snippet) {
+                        html += '<div class="result-snippet">' + escapeHtml(result.snippet) + '</div>';
+                    }
+                    html += '</div>';
+                });
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = '<div class="results-error">No results stored for this cache entry</div>';
+            }
+        })
+        .catch(err => {
+            container.innerHTML = '<div class="results-error">Failed to load results: ' + err.message + '</div>';
+        });
+}
+
+function escapeHtml(text) {
+    const map = {
+        '&': '&',
+        '<': '<',
+        '>': '>',
+        '"': '"',
+        "'": '&#039;'
+    };
+    return text.replace(/[&<>"']/g, m => map[m]);
+}
+</script>
+{{end}}

@@ -1,0 +1,36 @@
+{{define "metrics_content"}}
+<div class="card">
+    <h2>{{.Title}} (Last {{.Days}} Days)</h2>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px;">
+        {{range .Summary}}
+        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px;">
+            <h3 style="margin-bottom: 15px; color: #2c3e50;">{{.service}}</h3>
+            <div style="margin-bottom: 10px;">
+                <strong>Total Requests:</strong> {{.total_requests}}
+            </div>
+            <div style="margin-bottom: 10px;">
+                <strong>Cache Hits:</strong> {{.cache_hits}}
+            </div>
+            <div style="margin-bottom: 10px;">
+                <strong>Avg Response Time:</strong> {{.avg_response_time}}ms
+            </div>
+            <div>
+                <strong>Errors:</strong> {{.error_count}}
+            </div>
+        </div>
+        {{end}}
+    </div>
+
+    <h3 style="margin-bottom: 15px;">Request History</h3>
+    <div id="chart" style="height: 400px; background: #f8f9fa; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666;">
+        Chart visualization would be rendered here
+    </div>
+</div>
+
+<script>
+// Simple chart rendering using CSS
+const chartData = {{.Summary}};
+console.log('Chart data:', chartData);
+</script>
+{{end}}

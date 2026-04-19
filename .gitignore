@@ -1,0 +1,42 @@
+# Binaries
+search_api_router
+server
+
+# Database files
+data/*.db
+
+# Configuration with secrets
+config.yaml
+
+# Cookies and session data
+cookies.txt
+
+# Docker
+.dockerignore
+
+# IDE
+.vscode/
+
+# Serena/Roo
+.serena/
+.roo/
+
+# OpenSpec
+openspec/changes/archive/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Temporary files
+*.tmp
+*.log

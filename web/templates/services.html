@@ -1,0 +1,369 @@
+{{define "services_content"}}
+<div class="card">
+    <h2>{{.Title}}</h2>
+
+    <!-- Tavily Service Table -->
+    <div class="service-section">
+        <div class="service-header">
+            <h3>Tavily</h3>
+        </div>
+        {{if .TavilyTokens}}
+        <table>
+            <thead>
+                <tr>
+                    <th>tokens</th>
+                    <th>health</th>
+                    <th>query</th>
+                    <th>remain</th>
+                    <th>Last use</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .TavilyTokens}}
+                <tr>
+                	<td>token-{{.ID}}</td>
+                	<td>
+                		{{if eq .HealthStatus "untested"}}
+                		<span class="badge badge-warning">Untested</span>
+                		{{else if eq .HealthStatus "active"}}
+                		<span class="badge badge-success">Active</span>
+                		{{else if eq .HealthStatus "inactive"}}
+                		<span class="badge badge-danger">Inactive</span>
+                		{{else if eq .HealthStatus "error"}}
+                		<span class="badge badge-danger">Error</span>
+                		{{else}}
+                		<span class="badge badge-secondary">{{.HealthStatus}}</span>
+                		{{end}}
+                	</td>
+                	<td>{{.UsedThisMonth}}</td>
+                	<td>{{sub .MonthlyLimit .UsedThisMonth}}</td>
+                	<td>{{if .LastUsed}}{{.LastUsed.Format "2006-01-02 15:04"}}{{else}}Never{{end}}</td>
+                	<td>
+                		<button class="btn btn-success btn-sm" onclick="checkHealth({{.ID}})">✓</button>
+                		<button class="btn btn-danger btn-sm" onclick="deleteToken({{.ID}}, 'tavily')">×</button>
+                	</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('tavily')">Add</button>
+        {{else}}
+        <p style="color: #666; font-style: italic;">No tokens configured for Tavily.</p>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('tavily')">Add</button>
+        {{end}}
+    </div>
+
+    <!-- Exa Service Table -->
+    <div class="service-section">
+        <div class="service-header">
+            <h3>Exa</h3>
+        </div>
+        {{if .ExaTokens}}
+        <table>
+            <thead>
+                <tr>
+                    <th>tokens</th>
+                    <th>health</th>
+                    <th>query</th>
+                    <th>remain</th>
+                    <th>Last use</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .ExaTokens}}
+                <tr>
+                	<td>token-{{.ID}}</td>
+                	<td>
+                		{{if eq .HealthStatus "untested"}}
+                		<span class="badge badge-warning">Untested</span>
+                		{{else if eq .HealthStatus "active"}}
+                		<span class="badge badge-success">Active</span>
+                		{{else if eq .HealthStatus "inactive"}}
+                		<span class="badge badge-danger">Inactive</span>
+                		{{else if eq .HealthStatus "error"}}
+                		<span class="badge badge-danger">Error</span>
+                		{{else}}
+                		<span class="badge badge-secondary">{{.HealthStatus}}</span>
+                		{{end}}
+                	</td>
+                	<td>{{.UsedThisMonth}}</td>
+                	<td>{{sub .MonthlyLimit .UsedThisMonth}}</td>
+                	<td>{{if .LastUsed}}{{.LastUsed.Format "2006-01-02 15:04"}}{{else}}Never{{end}}</td>
+                	<td>
+                		<button class="btn btn-success btn-sm" onclick="checkHealth({{.ID}})">✓</button>
+                		<button class="btn btn-danger btn-sm" onclick="deleteToken({{.ID}}, 'exa')">×</button>
+                	</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('exa')">Add</button>
+        {{else}}
+        <p style="color: #666; font-style: italic;">No tokens configured for Exa.</p>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('exa')">Add</button>
+        {{end}}
+    </div>
+
+    <!-- Brave Service Table -->
+    <div class="service-section">
+        <div class="service-header">
+            <h3>Brave</h3>
+        </div>
+        {{if .BraveTokens}}
+        <table>
+            <thead>
+                <tr>
+                    <th>tokens</th>
+                    <th>health</th>
+                    <th>query</th>
+                    <th>remain</th>
+                    <th>Last use</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .BraveTokens}}
+                <tr>
+                	<td>token-{{.ID}}</td>
+                	<td>
+                		{{if eq .HealthStatus "untested"}}
+                		<span class="badge badge-warning">Untested</span>
+                		{{else if eq .HealthStatus "active"}}
+                		<span class="badge badge-success">Active</span>
+                		{{else if eq .HealthStatus "inactive"}}
+                		<span class="badge badge-danger">Inactive</span>
+                		{{else if eq .HealthStatus "error"}}
+                		<span class="badge badge-danger">Error</span>
+                		{{else}}
+                		<span class="badge badge-secondary">{{.HealthStatus}}</span>
+                		{{end}}
+                	</td>
+                	<td>{{.UsedThisMonth}}</td>
+                	<td>{{sub .MonthlyLimit .UsedThisMonth}}</td>
+                	<td>{{if .LastUsed}}{{.LastUsed.Format "2006-01-02 15:04"}}{{else}}Never{{end}}</td>
+                	<td>
+                		<button class="btn btn-success btn-sm" onclick="checkHealth({{.ID}})">✓</button>
+                		<button class="btn btn-danger btn-sm" onclick="deleteToken({{.ID}}, 'brave')">×</button>
+                	</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('brave')">Add</button>
+        {{else}}
+        <p style="color: #666; font-style: italic;">No tokens configured for Brave.</p>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('brave')">Add</button>
+        {{end}}
+    </div>
+
+    <!-- Context7 Service Table -->
+    <div class="service-section">
+        <div class="service-header">
+            <h3>Context7</h3>
+        </div>
+        {{if .Context7Tokens}}
+        <table>
+            <thead>
+                <tr>
+                    <th>tokens</th>
+                    <th>health</th>
+                    <th>query</th>
+                    <th>remain</th>
+                    <th>Last use</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Context7Tokens}}
+                <tr>
+                	<td>token-{{.ID}}</td>
+                	<td>
+                		{{if eq .HealthStatus "untested"}}
+                		<span class="badge badge-warning">Untested</span>
+                		{{else if eq .HealthStatus "active"}}
+                		<span class="badge badge-success">Active</span>
+                		{{else if eq .HealthStatus "inactive"}}
+                		<span class="badge badge-danger">Inactive</span>
+                		{{else if eq .HealthStatus "error"}}
+                		<span class="badge badge-danger">Error</span>
+                		{{else}}
+                		<span class="badge badge-secondary">{{.HealthStatus}}</span>
+                		{{end}}
+                	</td>
+                	<td>{{.UsedThisMonth}}</td>
+                	<td>{{sub .MonthlyLimit .UsedThisMonth}}</td>
+                	<td>{{if .LastUsed}}{{.LastUsed.Format "2006-01-02 15:04"}}{{else}}Never{{end}}</td>
+                	<td>
+                		<button class="btn btn-success btn-sm" onclick="checkHealth({{.ID}})">✓</button>
+                		<button class="btn btn-danger btn-sm" onclick="deleteToken({{.ID}}, 'context7')">×</button>
+                	</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('context7')">Add</button>
+        {{else}}
+        <p style="color: #666; font-style: italic;">No tokens configured for Context7.</p>
+        <button class="btn btn-primary add-btn" onclick="openAddModal('context7')">Add</button>
+        {{end}}
+    </div>
+</div>
+
+<!-- Add Token Modal -->
+<div id="add-token-modal" class="modal">
+    <div class="modal-content">
+        <h3>Add Token for <span id="modal-service-name"></span></h3>
+        <form id="add-token-form">
+            <input type="hidden" id="modal-service">
+            <div class="form-group">
+                <label for="modal-token">Token</label>
+                <input type="text" id="modal-token" placeholder="Enter API token" required>
+                <small class="hint" id="token-hint"></small>
+            </div>
+            <div class="form-group">
+                <label for="modal-limit">Monthly Limit</label>
+                <input type="number" id="modal-limit" value="1000" required>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Add Token</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function deleteToken(id, service) {
+    if (confirm('Are you sure you want to delete this token?')) {
+        fetch('/api/tokens/hard-delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'id=' + id
+        }).then(() => location.reload());
+    }
+}
+
+function checkHealth(id) {
+    const button = event.target;
+    const row = button.closest('tr');
+    const badgeCell = row.querySelector('td:nth-child(2)');
+    const queryCell = row.querySelector('td:nth-child(3)');
+    const remainCell = row.querySelector('td:nth-child(4)');
+    const lastUsedCell = row.querySelector('td:nth-child(5)');
+    
+    fetch('/api/tokens/health', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'id=' + id
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            // Update the badge to show "Active" status
+            badgeCell.innerHTML = '<span class="badge badge-success">Active</span>';
+            
+            // Update query count if provided
+            if (data.used_this_month !== undefined && queryCell) {
+                queryCell.textContent = data.used_this_month;
+            }
+            
+            // Update rate limit info if available
+            let message = 'Token is healthy and available!';
+            if (data.rate_limit > 0 && data.rate_remaining >= 0) {
+                message += ` Rate limit: ${data.rate_remaining}/${data.rate_limit} requests remaining.`;
+                // Update the remain column with actual rate limit
+                if (remainCell && data.rate_remaining >= 0) {
+                    remainCell.textContent = data.rate_remaining;
+                }
+            }
+            
+            // Update last used to now
+            if (lastUsedCell) {
+                const now = new Date();
+                lastUsedCell.textContent = now.toLocaleString();
+            }
+            
+            alert(message);
+        } else {
+            // Update the badge to show "Error" status
+            badgeCell.innerHTML = '<span class="badge badge-danger">Error</span>';
+            alert('Token health check failed: ' + data.error);
+        }
+    })
+    .catch(error => {
+        // Update the badge to show "Error" status
+        badgeCell.innerHTML = '<span class="badge badge-danger">Error</span>';
+        alert('Error checking token health: ' + error.message);
+    });
+}
+
+function openAddModal(service) {
+    document.getElementById('modal-service').value = service;
+    const serviceName = service.charAt(0).toUpperCase() + service.slice(1);
+    document.getElementById('modal-service-name').textContent = serviceName;
+    
+    // Update token input placeholder and hint based on service
+    const tokenInput = document.getElementById('modal-token');
+    const tokenHint = document.getElementById('token-hint');
+    
+    if (service === 'tavily') {
+        tokenInput.placeholder = 'Enter Tavily API token (starts with tvly-)';
+        tokenInput.pattern = 'tvly-.+';
+        tokenHint.textContent = 'Tavily tokens start with "tvly-"';
+        tokenHint.style.color = '#666';
+    } else if (service === 'exa') {
+        tokenInput.placeholder = 'Enter Exa API token';
+        tokenInput.removeAttribute('pattern');
+        tokenHint.textContent = 'Exa tokens start with "exa-"';
+        tokenHint.style.color = '#666';
+    } else if (service === 'brave') {
+        tokenInput.placeholder = 'Enter Brave Search API token';
+        tokenInput.removeAttribute('pattern');
+        tokenHint.textContent = 'Brave tokens start with "BSA_';
+        tokenHint.style.color = '#666';
+    } else if (service === 'context7') {
+        tokenInput.placeholder = 'Enter Context7 API token';
+        tokenInput.removeAttribute('pattern');
+        tokenHint.textContent = 'Context7 tokens start with "ctx7-"';
+        tokenHint.style.color = '#666';
+    } else {
+        tokenInput.placeholder = 'Enter API token';
+        tokenInput.removeAttribute('pattern');
+        tokenHint.textContent = '';
+    }
+    
+    document.getElementById('add-token-modal').classList.add('active');
+}
+
+function closeAddModal() {
+    document.getElementById('add-token-modal').classList.remove('active');
+    document.getElementById('modal-token').value = '';
+}
+
+document.getElementById('add-token-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const formData = new URLSearchParams();
+    formData.append('service', document.getElementById('modal-service').value);
+    formData.append('token', document.getElementById('modal-token').value);
+    formData.append('limit', document.getElementById('modal-limit').value);
+
+    fetch('/api/tokens', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: formData
+    }).then(() => {
+        closeAddModal();
+        location.reload();
+    });
+});
+
+// Close modal when clicking outside
+document.getElementById('add-token-modal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        closeAddModal();
+    }
+});
+</script>
+{{end}}
