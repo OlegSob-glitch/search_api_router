@@ -31,19 +31,6 @@ docker-compose logs -f
 docker-compose down
 ```
 
-### Local Development (Development Only)
-
-For local development and testing without Docker:
-
-```bash
-# Install dependencies
-go mod download
-
-# Run the server
-go run cmd/server/main.go
-```
-
-> **Note:** Production deployment should only use Docker. Local development mode is for testing and debugging purposes only.
 
 ## Configuration
 
