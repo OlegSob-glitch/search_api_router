@@ -9,21 +9,31 @@ A Go-based unified search API gateway that routes queries to Tavily, Exa, Brave,
 - **Caching**: Hybrid cache (exact match + keyword fallback) with 3-month retention, auto-refresh on hit
 - **Web Panel**: Manage tokens, view cache, and monitor metrics
 - **MCP Protocol**: Model Context Protocol support for AI agents
-- **Dockerized**: Single container deployment
+- **Dockerized**: Single container deployment (Docker-only deployment)
 
-## Quick Start
+## Deployment
 
-### Using Docker
+**This service is designed to be deployed exclusively via Docker.** The production deployment requires building and running the Docker container.
+
+### Docker Deployment (Production)
 
 ```bash
-# Build and run
-docker-compose up -d
+# Build and run the container
+docker-compose up -d --build
 
 # Access the service
 curl http://localhost:8080/health
+
+# View logs
+docker-compose logs -f
+
+# Stop the service
+docker-compose down
 ```
 
-### Local Development
+### Local Development (Development Only)
+
+For local development and testing without Docker:
 
 ```bash
 # Install dependencies
@@ -32,6 +42,8 @@ go mod download
 # Run the server
 go run cmd/server/main.go
 ```
+
+> **Note:** Production deployment should only use Docker. Local development mode is for testing and debugging purposes only.
 
 ## Configuration
 
