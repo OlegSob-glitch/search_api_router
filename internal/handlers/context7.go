@@ -55,7 +55,7 @@ func (h *Context7Handler) Name() string {
 }
 
 // Search performs a search using Context7 API
-func (h *Context7Handler) Search(query string, token string) (*models.SearchResponse, error) {
+func (h *Context7Handler) Search(query string, token string) (*models.SearchResponse, *APIError) {
 	fmt.Printf("[DEBUG] Context7 Search: Starting search for query='%s'\n", query)
 	// Step 1: Search for libraries matching the query
 	searchURL := fmt.Sprintf("%s/api/v2/libs/search?libraryName=%s&query=%s",
@@ -66,20 +66,27 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 
 	req, err := http.NewRequest("GET", searchURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to create request: " + err.Error()}
 	}
 
 	req.Header.Set("Authorization", "Bearer "+token)
 
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to execute request: " + err.Error()}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("context7 API error (%d): %s", resp.StatusCode, string(body))
+		// Build headers map for classification
+		headers := make(map[string]string)
+		for k, v := range resp.Header {
+			if len(v) > 0 {
+				headers[k] = v[0]
+			}
+		}
+		return nil, ClassifyAPIError(resp.StatusCode, body, headers)
 	}
 
 	var searchResp struct {
@@ -90,7 +97,7 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&searchResp); err != nil {
-		return nil, fmt.Errorf("failed to decode search response: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to decode search response: " + err.Error()}
 	}
 
 	fmt.Printf("[DEBUG] Context7 Search: Step 1 returned %d library matches\n", len(searchResp.Results))
@@ -116,20 +123,27 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 
 	req2, err := http.NewRequest("GET", contextURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create context request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to create context request: " + err.Error()}
 	}
 
 	req2.Header.Set("Authorization", "Bearer "+token)
 
 	resp2, err := h.httpClient.Do(req2)
 	if err != nil {
-		return nil, fmt.Errorf("failed to execute context request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to execute context request: " + err.Error()}
 	}
 	defer resp2.Body.Close()
 
 	if resp2.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp2.Body)
-		return nil, fmt.Errorf("context7 API error (%d): %s", resp2.StatusCode, string(body))
+		// Build headers map for classification
+		headers := make(map[string]string)
+		for k, v := range resp2.Header {
+			if len(v) > 0 {
+				headers[k] = v[0]
+			}
+		}
+		return nil, ClassifyAPIError(resp2.StatusCode, body, headers)
 	}
 
 	var contextResp struct {
@@ -145,7 +159,7 @@ func (h *Context7Handler) Search(query string, token string) (*models.SearchResp
 	}
 
 	if err := json.NewDecoder(resp2.Body).Decode(&contextResp); err != nil {
-		return nil, fmt.Errorf("failed to decode context response: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to decode context response: " + err.Error()}
 	}
 
 	fmt.Printf("[DEBUG] Context7 Search: Step 2 returned %d code snippets, %d info snippets\n",

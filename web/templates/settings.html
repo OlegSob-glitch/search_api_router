@@ -1,0 +1,63 @@
+{{define "settings_content"}}
+<div class="card">
+    <h2>{{.Title}}</h2>
+
+    {{if .FlashMessage}}
+    <div style="padding: 15px; margin-bottom: 20px; border-radius: 8px; background: {{if eq .FlashType "error"}}#f8d7da{{else}}#d4edda{{end}}; color: {{if eq .FlashType "error"}}#721c24{{else}}#155724{{end}};">
+        {{.FlashMessage}}
+    </div>
+    {{end}}
+
+    <form method="POST" action="/panel/settings">
+        <div style="display: grid; gap: 30px;">
+            {{range .ServiceConfigs}}
+            <div style="border: 1px solid #ddd; padding: 20px; border-radius: 8px;">
+                <h3 style="margin-bottom: 15px; color: #2c3e50;">{{.service}} Configuration</h3>
+                
+                <input type="hidden" name="service" value="{{.service}}">
+                
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold;">Requests Per Second</label>
+                        <input type="number" name="requests_per_second_{{.service}}" 
+                               value="{{.requests_per_second}}" 
+                               min="0.1" step="0.1"
+                               style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold;">Requests Per Month</label>
+                        <input type="number" name="requests_per_month_{{.service}}" 
+                               value="{{.requests_per_month}}" 
+                               min="1"
+                               style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold;">Burst Size</label>
+                        <input type="number" name="burst_size_{{.service}}" 
+                               value="{{.burst_size}}" 
+                               min="1"
+                               style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold;">Recovery Check Interval (hours)</label>
+                        <input type="number" name="recovery_check_interval_hours_{{.service}}" 
+                               value="{{.recovery_check_interval_hours}}" 
+                               min="1"
+                               style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                </div>
+            </div>
+            {{end}}
+        </div>
+
+        <div style="margin-top: 30px; text-align: right;">
+            <button type="submit" style="padding: 12px 24px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">
+                Save Configuration
+            </button>
+        </div>
+    </form>
+</div>
+{{end}}

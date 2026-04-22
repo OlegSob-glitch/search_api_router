@@ -26,3 +26,20 @@ type ErrorResponse struct {
 	Message      string   `json:"message"`
 	Alternatives []string `json:"alternatives,omitempty"`
 }
+
+// RateLimitErrorResponse represents a rate limit error response with retry guidance
+type RateLimitErrorResponse struct {
+	Error        string   `json:"error"`
+	Service      string   `json:"service"`
+	Message      string   `json:"message"`
+	RetryAfter   int      `json:"retry_after"`
+	Alternatives []string `json:"alternatives"`
+}
+
+// QuotaExhaustedErrorResponse represents a quota exhaustion error response
+type QuotaExhaustedErrorResponse struct {
+	Error        string   `json:"error"`
+	Service      string   `json:"service"`
+	Message      string   `json:"message"`
+	Alternatives []string `json:"alternatives"`
+}

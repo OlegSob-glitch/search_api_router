@@ -1,9 +1,126 @@
 package router
 
 import (
+	"database/sql"
 	"sync"
 	"time"
 )
+
+// ServiceRateLimit represents rate limit configuration for a service
+type ServiceRateLimit struct {
+	RequestsPerSecond          float64
+	RequestsPerMonth           int
+	BurstSize                  int
+	RecoveryCheckIntervalHours int
+}
+
+// DefaultServiceRateLimits contains default rate limit values for each service
+var DefaultServiceRateLimits = map[string]ServiceRateLimit{
+	"brave":    {RequestsPerSecond: 10, RequestsPerMonth: 1000, BurstSize: 10, RecoveryCheckIntervalHours: 24},
+	"tavily":   {RequestsPerSecond: 3, RequestsPerMonth: 1000, BurstSize: 3, RecoveryCheckIntervalHours: 24},
+	"exa":      {RequestsPerSecond: 10, RequestsPerMonth: 1000, BurstSize: 10, RecoveryCheckIntervalHours: 24},
+	"context7": {RequestsPerSecond: 5, RequestsPerMonth: 1000, BurstSize: 5, RecoveryCheckIntervalHours: 24},
+}
+
+// ServiceConfig represents a service configuration record from the database
+type ServiceConfig struct {
+	ID                         int
+	Service                    string
+	RequestsPerSecond          float64
+	RequestsPerMonth           int
+	BurstSize                  int
+	RecoveryCheckIntervalHours int
+	UpdatedAt                  *time.Time
+}
+
+// ServiceConfigRepository handles service configuration database operations
+type ServiceConfigRepository struct {
+	db *sql.DB
+}
+
+// NewServiceConfigRepository creates a new service config repository
+func NewServiceConfigRepository(db *sql.DB) *ServiceConfigRepository {
+	return &ServiceConfigRepository{db: db}
+}
+
+// GetServiceConfig retrieves configuration for a service from database, falling back to defaults
+func (r *ServiceConfigRepository) GetServiceConfig(service string) ServiceRateLimit {
+	query := `
+		SELECT requests_per_second, requests_per_month, burst_size, recovery_check_interval_hours
+		FROM service_config
+		WHERE service = ?
+	`
+	var config ServiceRateLimit
+	err := r.db.QueryRow(query, service).Scan(
+		&config.RequestsPerSecond,
+		&config.RequestsPerMonth,
+		&config.BurstSize,
+		&config.RecoveryCheckIntervalHours,
+	)
+	if err != nil {
+		// Fall back to default values
+		if defaultConfig, ok := DefaultServiceRateLimits[service]; ok {
+			return defaultConfig
+		}
+		// Return a sensible default if service not found
+		return ServiceRateLimit{
+			RequestsPerSecond:          10,
+			RequestsPerMonth:           1000,
+			BurstSize:                  10,
+			RecoveryCheckIntervalHours: 24,
+		}
+	}
+	return config
+}
+
+// UpdateServiceConfig updates or inserts service configuration
+func (r *ServiceConfigRepository) UpdateServiceConfig(service string, config ServiceRateLimit) error {
+	query := `
+		INSERT INTO service_config (service, requests_per_second, requests_per_month, burst_size, recovery_check_interval_hours, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(service) DO UPDATE SET
+			requests_per_second = excluded.requests_per_second,
+			requests_per_month = excluded.requests_per_month,
+			burst_size = excluded.burst_size,
+			recovery_check_interval_hours = excluded.recovery_check_interval_hours,
+			updated_at = excluded.updated_at
+	`
+	_, err := r.db.Exec(query, service, config.RequestsPerSecond, config.RequestsPerMonth, config.BurstSize, config.RecoveryCheckIntervalHours, time.Now())
+	return err
+}
+
+// GetAllServiceConfigs retrieves all service configurations
+func (r *ServiceConfigRepository) GetAllServiceConfigs() ([]ServiceConfig, error) {
+	query := `
+		SELECT id, service, requests_per_second, requests_per_month, burst_size, recovery_check_interval_hours, updated_at
+		FROM service_config
+		ORDER BY service
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var configs []ServiceConfig
+	for rows.Next() {
+		var config ServiceConfig
+		err := rows.Scan(
+			&config.ID,
+			&config.Service,
+			&config.RequestsPerSecond,
+			&config.RequestsPerMonth,
+			&config.BurstSize,
+			&config.RecoveryCheckIntervalHours,
+			&config.UpdatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		configs = append(configs, config)
+	}
+	return configs, rows.Err()
+}
 
 // RateLimiter implements a token bucket rate limiter
 type RateLimiter struct {

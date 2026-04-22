@@ -49,7 +49,12 @@ func MigrateUp(db *sql.DB) error {
 			request_count INTEGER DEFAULT 0,
 			cache_hit BOOLEAN DEFAULT 0,
 			response_time_ms INTEGER,
-			error TEXT
+			error TEXT,
+			request_status TEXT,
+			response_code INTEGER,
+			retry_after INTEGER,
+			fallback_used BOOLEAN DEFAULT 0,
+			fallback_from_token_id INTEGER
 		)`,
 
 		// Index for metrics queries
@@ -74,6 +79,17 @@ func MigrateUp(db *sql.DB) error {
 			session_token TEXT NOT NULL UNIQUE,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			last_activity DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+
+		// Service config table for rate limit configuration
+		`CREATE TABLE IF NOT EXISTS service_config (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			service TEXT UNIQUE NOT NULL,
+			requests_per_second REAL DEFAULT 10,
+			requests_per_month INTEGER DEFAULT 1000,
+			burst_size INTEGER DEFAULT 10,
+			recovery_check_interval_hours INTEGER DEFAULT 24,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
 	}
 
@@ -108,6 +124,57 @@ func MigrateUp(db *sql.DB) error {
 	// Add results_json column to cache table for storing all search results
 	if _, err := db.Exec("ALTER TABLE cache ADD COLUMN results_json TEXT"); err == nil {
 		// Column added successfully
+	}
+
+	// Add metrics table columns for request/response logging (tasks 1.1-1.5)
+	if _, err := db.Exec("ALTER TABLE metrics ADD COLUMN request_status TEXT"); err == nil {
+		// Column added successfully
+	}
+	if _, err := db.Exec("ALTER TABLE metrics ADD COLUMN response_code INTEGER"); err == nil {
+		// Column added successfully
+	}
+	if _, err := db.Exec("ALTER TABLE metrics ADD COLUMN retry_after INTEGER"); err == nil {
+		// Column added successfully
+	}
+	if _, err := db.Exec("ALTER TABLE metrics ADD COLUMN fallback_used BOOLEAN DEFAULT 0"); err == nil {
+		// Column added successfully
+	}
+	if _, err := db.Exec("ALTER TABLE metrics ADD COLUMN fallback_from_token_id INTEGER"); err == nil {
+		// Column added successfully
+	}
+
+	// Add tokens table columns for recovery tracking and failure counting (tasks 1.6-1.8)
+	if _, err := db.Exec("ALTER TABLE tokens ADD COLUMN last_recovery_check DATETIME"); err == nil {
+		// Column added successfully
+	}
+	if _, err := db.Exec("ALTER TABLE tokens ADD COLUMN failure_count INTEGER DEFAULT 0"); err == nil {
+		// Column added successfully
+	}
+	if _, err := db.Exec("ALTER TABLE tokens ADD COLUMN last_failure_at DATETIME"); err == nil {
+		// Column added successfully
+	}
+
+	// Insert default service_config records (tasks 1.11-1.12)
+	serviceConfigs := []struct {
+		service                     string
+		requestsPerSecond           float64
+		requestsPerMonth, burstSize int
+		recoveryCheckIntervalHours  int
+	}{
+		{"brave", 10, 1000, 10, 24},
+		{"tavily", 3, 1000, 3, 24},
+		{"exa", 10, 1000, 10, 24},
+		{"context7", 5, 1000, 5, 24},
+	}
+
+	for _, sc := range serviceConfigs {
+		_, err := db.Exec(`
+			INSERT OR IGNORE INTO service_config (service, requests_per_second, requests_per_month, burst_size, recovery_check_interval_hours)
+			VALUES (?, ?, ?, ?, ?)
+		`, sc.service, sc.requestsPerSecond, sc.requestsPerMonth, sc.burstSize, sc.recoveryCheckIntervalHours)
+		if err != nil {
+			return fmt.Errorf("failed to insert service_config for %s: %w", sc.service, err)
+		}
 	}
 
 	return nil

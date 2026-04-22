@@ -57,7 +57,7 @@ func (h *ExaHandler) Name() string {
 }
 
 // Search performs a search using Exa API
-func (h *ExaHandler) Search(query string, token string) (*models.SearchResponse, error) {
+func (h *ExaHandler) Search(query string, token string) (*models.SearchResponse, *APIError) {
 	reqBody := ExaRequest{
 		Query:       query,
 		Type:        "neural",
@@ -67,13 +67,13 @@ func (h *ExaHandler) Search(query string, token string) (*models.SearchResponse,
 
 	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to marshal request: " + err.Error()}
 	}
 
 	url := h.apiBase + "/search"
 	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonBody))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to create request: " + err.Error()}
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -81,18 +81,25 @@ func (h *ExaHandler) Search(query string, token string) (*models.SearchResponse,
 
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to execute request: " + err.Error()}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("exa API error (%d): %s", resp.StatusCode, string(body))
+		// Build headers map for classification
+		headers := make(map[string]string)
+		for k, v := range resp.Header {
+			if len(v) > 0 {
+				headers[k] = v[0]
+			}
+		}
+		return nil, ClassifyAPIError(resp.StatusCode, body, headers)
 	}
 
 	var exaResp ExaResponse
 	if err := json.NewDecoder(resp.Body).Decode(&exaResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to decode response: " + err.Error()}
 	}
 
 	// Convert to unified response

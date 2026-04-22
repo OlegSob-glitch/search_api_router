@@ -54,7 +54,7 @@ func (h *BraveHandler) Name() string {
 }
 
 // Search performs a search using Brave Search API
-func (h *BraveHandler) Search(query string, token string) (*models.SearchResponse, error) {
+func (h *BraveHandler) Search(query string, token string) (*models.SearchResponse, *APIError) {
 	apiURL := h.apiBase + "/v1/search"
 
 	params := url.Values{}
@@ -66,7 +66,7 @@ func (h *BraveHandler) Search(query string, token string) (*models.SearchRespons
 
 	req, err := http.NewRequest("GET", reqURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to create request: " + err.Error()}
 	}
 
 	req.Header.Set("Accept", "application/json")
@@ -74,18 +74,25 @@ func (h *BraveHandler) Search(query string, token string) (*models.SearchRespons
 
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to execute request: " + err.Error()}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("brave API error (%d): %s", resp.StatusCode, string(body))
+		// Build headers map for classification
+		headers := make(map[string]string)
+		for k, v := range resp.Header {
+			if len(v) > 0 {
+				headers[k] = v[0]
+			}
+		}
+		return nil, ClassifyAPIError(resp.StatusCode, body, headers)
 	}
 
 	var braveResp BraveResponse
 	if err := json.NewDecoder(resp.Body).Decode(&braveResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+		return nil, &APIError{Type: ErrorTypeOther, Message: "failed to decode response: " + err.Error()}
 	}
 
 	// Convert to unified response

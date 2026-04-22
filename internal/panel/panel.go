@@ -11,6 +11,7 @@ import (
 
 	"search-api-router/internal/database"
 	"search-api-router/internal/handlers"
+	"search-api-router/internal/router"
 	"search-api-router/pkg/models"
 )
 
@@ -31,11 +32,12 @@ var templateFuncs = template.FuncMap{
 
 // PanelService handles web panel operations
 type PanelService struct {
-	authService *AuthService
-	tokenRepo   *database.TokenRepository
-	cacheRepo   *database.CacheRepository
-	metricsRepo *database.MetricsRepository
-	templates   *template.Template
+	authService       *AuthService
+	tokenRepo         *database.TokenRepository
+	cacheRepo         *database.CacheRepository
+	metricsRepo       *database.MetricsRepository
+	serviceConfigRepo *router.ServiceConfigRepository
+	templates         *template.Template
 }
 
 // NewPanelService creates a new panel service
@@ -44,15 +46,17 @@ func NewPanelService(
 	tokenRepo *database.TokenRepository,
 	cacheRepo *database.CacheRepository,
 	metricsRepo *database.MetricsRepository,
+	serviceConfigRepo *router.ServiceConfigRepository,
 ) *PanelService {
 	templates := template.Must(template.New("").Funcs(templateFuncs).ParseGlob("web/templates/*.html"))
 
 	return &PanelService{
-		authService: authService,
-		tokenRepo:   tokenRepo,
-		cacheRepo:   cacheRepo,
-		metricsRepo: metricsRepo,
-		templates:   templates,
+		authService:       authService,
+		tokenRepo:         tokenRepo,
+		cacheRepo:         cacheRepo,
+		metricsRepo:       metricsRepo,
+		serviceConfigRepo: serviceConfigRepo,
+		templates:         templates,
 	}
 }
 
@@ -347,6 +351,78 @@ func (p *PanelService) HandleMetrics(w http.ResponseWriter, r *http.Request) {
 		Page:    "metrics",
 		Summary: summary,
 		Days:    days,
+	}
+
+	p.templates.ExecuteTemplate(w, "base", data)
+}
+
+// HandleSettings handles the settings page
+func (p *PanelService) HandleSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		// Save configuration for each service
+		services := []string{"tavily", "exa", "brave", "context7"}
+		for _, service := range services {
+			requestsPerSecond, _ := strconv.ParseFloat(r.FormValue("requests_per_second_"+service), 64)
+			requestsPerMonth, _ := strconv.Atoi(r.FormValue("requests_per_month_" + service))
+			burstSize, _ := strconv.Atoi(r.FormValue("burst_size_" + service))
+			recoveryCheckIntervalHours, _ := strconv.Atoi(r.FormValue("recovery_check_interval_hours_" + service))
+
+			// Validate inputs
+			if requestsPerSecond <= 0 || requestsPerMonth <= 0 || burstSize <= 0 || recoveryCheckIntervalHours <= 0 {
+				p.renderSettingsWithFlash(w, "Invalid configuration values. All values must be positive numbers.", "error")
+				return
+			}
+
+			// Update service config
+			config := router.ServiceRateLimit{
+				RequestsPerSecond:          requestsPerSecond,
+				RequestsPerMonth:           requestsPerMonth,
+				BurstSize:                  burstSize,
+				RecoveryCheckIntervalHours: recoveryCheckIntervalHours,
+			}
+
+			// Save to database
+			if err := p.serviceConfigRepo.UpdateServiceConfig(service, config); err != nil {
+				p.renderSettingsWithFlash(w, fmt.Sprintf("Failed to save configuration for %s: %v", service, err), "error")
+				return
+			}
+		}
+
+		p.renderSettingsWithFlash(w, "Configuration saved successfully!", "success")
+		return
+	}
+
+	// GET request - show current configuration
+	p.renderSettingsWithFlash(w, "", "")
+}
+
+// renderSettingsWithFlash renders the settings page with an optional flash message
+func (p *PanelService) renderSettingsWithFlash(w http.ResponseWriter, message string, flashType string) {
+	// Get current service configs from database
+	serviceConfigs, err := p.serviceConfigRepo.GetAllServiceConfigs()
+	if err != nil {
+		fmt.Printf("[ERROR] Failed to load service configs: %v\n", err)
+		// Fall back to defaults
+		serviceConfigs = []router.ServiceConfig{
+			{Service: "tavily", RequestsPerSecond: 3, RequestsPerMonth: 1000, BurstSize: 3, RecoveryCheckIntervalHours: 24},
+			{Service: "exa", RequestsPerSecond: 10, RequestsPerMonth: 1000, BurstSize: 10, RecoveryCheckIntervalHours: 24},
+			{Service: "brave", RequestsPerSecond: 10, RequestsPerMonth: 1000, BurstSize: 10, RecoveryCheckIntervalHours: 24},
+			{Service: "context7", RequestsPerSecond: 5, RequestsPerMonth: 1000, BurstSize: 5, RecoveryCheckIntervalHours: 24},
+		}
+	}
+
+	data := struct {
+		Title          string
+		Page           string
+		ServiceConfigs []router.ServiceConfig
+		FlashMessage   string
+		FlashType      string
+	}{
+		Title:          "Settings",
+		Page:           "settings",
+		ServiceConfigs: serviceConfigs,
+		FlashMessage:   message,
+		FlashType:      flashType,
 	}
 
 	p.templates.ExecuteTemplate(w, "base", data)

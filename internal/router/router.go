@@ -1,6 +1,7 @@
 package router
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"sync"
@@ -75,7 +76,7 @@ func (r *Router) GetTokenWithMostQuota(service string) (*models.Token, error) {
 	return r.tokenRepo.GetWithMostQuota(service)
 }
 
-// Search performs a search using the specified service
+// Search performs a search using the specified service with token fallback support
 func (r *Router) Search(serviceName, query string) (*models.SearchResponse, *models.ErrorResponse, error) {
 	// Generate unique request ID for tracking parallel requests
 	reqID := atomic.AddUint64(&requestCounter, 1)
@@ -94,22 +95,56 @@ func (r *Router) Search(serviceName, query string) (*models.SearchResponse, *mod
 		}, nil
 	}
 
-	// Atomically select token with most remaining quota and increment usage
-	// This prevents race conditions in parallel requests
-	token, err := r.tokenRepo.SelectAndIncrementToken(serviceName)
+	// Get all available tokens for this service
+	allTokens, err := r.tokenRepo.GetByService(serviceName)
 	if err != nil {
-		// Check if it's an exhaustion error
-		if tokenExhaustedErr := r.checkTokenExhaustion(serviceName); tokenExhaustedErr != nil {
-			log.Printf("[REQUEST-%d] ERROR token_exhausted service=%s err=%v", reqID, serviceName, tokenExhaustedErr)
+		log.Printf("[REQUEST-%d] ERROR failed_to_get_tokens service=%s err=%v", reqID, serviceName, err)
+		return nil, &models.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Failed to retrieve tokens",
+		}, err
+	}
+
+	// Filter tokens by health status (exclude rate_limit and free_limit_out)
+	availableTokens := make([]*models.Token, 0)
+	for _, token := range allTokens {
+		if token.HealthStatus == models.HealthStatusActive || token.HealthStatus == models.HealthStatusUntested {
+			availableTokens = append(availableTokens, token)
+		}
+	}
+
+	if len(availableTokens) == 0 {
+		// All tokens are unhealthy - return appropriate error
+		rateLimitedCount := 0
+		quotaExceededCount := 0
+		for _, token := range allTokens {
+			if token.HealthStatus == models.HealthStatusRateLimit {
+				rateLimitedCount++
+			}
+			if token.HealthStatus == models.HealthStatusFreeLimitOut {
+				quotaExceededCount++
+			}
+		}
+
+		if rateLimitedCount > 0 {
+			log.Printf("[REQUEST-%d] ERROR all_tokens_rate_limited service=%s count=%d", reqID, serviceName, rateLimitedCount)
 			return nil, &models.ErrorResponse{
-				Error:        "token_exhausted",
-				Service:      serviceName,
-				Message:      fmt.Sprintf("All %s tokens exhausted for this month", serviceName),
-				Alternatives: r.getAlternatives(serviceName),
+				Error:   "rate_limit_exceeded",
+				Service: serviceName,
+				Message: fmt.Sprintf("All %s tokens are rate-limited. Retry after 60 seconds.", serviceName),
 			}, nil
 		}
 
-		log.Printf("[REQUEST-%d] ERROR no_available_token service=%s err=%v", reqID, serviceName, err)
+		if quotaExceededCount > 0 {
+			log.Printf("[REQUEST-%d] ERROR all_tokens_quota_exceeded service=%s count=%d", reqID, serviceName, quotaExceededCount)
+			return nil, &models.ErrorResponse{
+				Error:   "quota_exhausted",
+				Service: serviceName,
+				Message: fmt.Sprintf("All %s tokens have exhausted their monthly quota. Try an alternative service.", serviceName),
+			}, nil
+		}
+
+		log.Printf("[REQUEST-%d] ERROR no_available_token service=%s", reqID, serviceName)
 		return nil, &models.ErrorResponse{
 			Error:        "no_available_token",
 			Message:      fmt.Sprintf("No available token for %s", serviceName),
@@ -117,52 +152,117 @@ func (r *Router) Search(serviceName, query string) (*models.SearchResponse, *mod
 		}, nil
 	}
 
-	log.Printf("[REQUEST-%d] TOKEN_ATOMIC service=%s token_id=%d quota_after=%d",
-		reqID, serviceName, token.ID, token.MonthlyLimit-token.UsedThisMonth)
+	// Try each available token with fallback
+	var lastAPIError *handlers.APIError
+	var originalTokenID *int
+	fallbackUsed := false
 
-	// Perform search
-	response, err := service.Search(query, token.Token)
-	if err != nil {
-		// Record error metric
-		_ = r.metricsRepo.RecordRequest(serviceName, &token.ID, false, int(time.Since(startTime).Milliseconds()), &models.ErrorResponse{
-			Error:   "search_error",
-			Message: err.Error(),
-		})
+	for i, token := range availableTokens {
+		if i > 0 {
+			fallbackUsed = true
+			originalTokenID = &availableTokens[0].ID
+			log.Printf("[REQUEST-%d] FALLBACK service=%s attempt=%d token_id=%d", reqID, serviceName, i+1, token.ID)
+		}
 
-		log.Printf("[REQUEST-%d] ERROR search_failed service=%s token_id=%d err=%v duration_ms=%d",
-			reqID, serviceName, token.ID, err, time.Since(startTime).Milliseconds())
+		// Atomically select and increment token
+		selectedToken, err := r.tokenRepo.SelectAndIncrementToken(serviceName)
+		if err != nil {
+			log.Printf("[REQUEST-%d] ERROR select_token_failed service=%s token_id=%d err=%v", reqID, serviceName, token.ID, err)
+			continue
+		}
 
-		return nil, &models.ErrorResponse{
-			Error:   "search_failed",
-			Service: serviceName,
-			Message: err.Error(),
-		}, err
+		log.Printf("[REQUEST-%d] TOKEN_SELECTED service=%s token_id=%d quota_after=%d",
+			reqID, serviceName, selectedToken.ID, selectedToken.MonthlyLimit-selectedToken.UsedThisMonth)
+
+		// Perform search
+		response, apiErr := service.Search(query, selectedToken.Token)
+		responseTime := int(time.Since(startTime).Milliseconds())
+
+		if apiErr != nil {
+			lastAPIError = apiErr
+
+			// Update token health status based on error type
+			if apiErr.Type == handlers.ErrorTypeRateLimit {
+				log.Printf("[REQUEST-%d] RATE_LIMIT service=%s token_id=%d retry_after=%d",
+					reqID, serviceName, selectedToken.ID, apiErr.RetryAfter)
+				r.tokenRepo.UpdateTokenHealthStatus(selectedToken.ID, models.HealthStatusRateLimit, apiErr.RetryAfter)
+				r.tokenRepo.IncrementFailureCount(selectedToken.ID)
+
+				// Record metric
+				status := "rate_limit"
+				_ = r.metricsRepo.RecordRequestWithStatus(serviceName, &selectedToken.ID, false, responseTime, &status, &apiErr.HTTPStatus, &apiErr.RetryAfter, false, nil)
+
+				// Try next token
+				continue
+			}
+
+			if apiErr.Type == handlers.ErrorTypeQuotaExceeded {
+				log.Printf("[REQUEST-%d] QUOTA_EXCEEDED service=%s token_id=%d",
+					reqID, serviceName, selectedToken.ID)
+				r.tokenRepo.UpdateTokenHealthStatus(selectedToken.ID, models.HealthStatusFreeLimitOut, 0)
+				r.tokenRepo.SyncTokenCounter(selectedToken.ID, selectedToken.MonthlyLimit)
+
+				// Record metric
+				status := "quota_exceeded"
+				_ = r.metricsRepo.RecordRequestWithStatus(serviceName, &selectedToken.ID, false, responseTime, &status, &apiErr.HTTPStatus, nil, false, nil)
+
+				// Try next token
+				continue
+			}
+
+			// Other error - record and continue
+			status := "error"
+			_ = r.metricsRepo.RecordRequestWithStatus(serviceName, &selectedToken.ID, false, responseTime, &status, &apiErr.HTTPStatus, nil, false, nil)
+			log.Printf("[REQUEST-%d] ERROR search_failed service=%s token_id=%d err=%v",
+				reqID, serviceName, selectedToken.ID, apiErr.Message)
+			continue
+		}
+
+		// Success!
+		// If token was previously rate_limited, restore to active
+		if selectedToken.HealthStatus == models.HealthStatusRateLimit {
+			r.tokenRepo.UpdateTokenHealthStatus(selectedToken.ID, models.HealthStatusActive, 0)
+			log.Printf("[REQUEST-%d] TOKEN_RECOVERED service=%s token_id=%d", reqID, serviceName, selectedToken.ID)
+		}
+
+		// Record success metric
+		status := "success"
+		fallbackFromTokenID := originalTokenID
+		_ = r.metricsRepo.RecordRequestWithStatus(serviceName, &selectedToken.ID, false, responseTime, &status, nil, nil, fallbackUsed, fallbackFromTokenID)
+
+		log.Printf("[REQUEST-%d] COMPLETE service=%s token_id=%d duration_ms=%d results=%d fallback=%v",
+			reqID, serviceName, selectedToken.ID, responseTime, len(response.Results), fallbackUsed)
+
+		return response, nil, nil
 	}
 
-	// Record success metric
-	responseTime := int(time.Since(startTime).Milliseconds())
-	_ = r.metricsRepo.RecordRequest(serviceName, &token.ID, false, responseTime, nil)
+	// All tokens failed
+	if lastAPIError != nil {
+		if lastAPIError.Type == handlers.ErrorTypeRateLimit {
+			log.Printf("[REQUEST-%d] ERROR all_tokens_rate_limited service=%s", reqID, serviceName)
+			return nil, &models.ErrorResponse{
+				Error:   "rate_limit_exceeded",
+				Service: serviceName,
+				Message: fmt.Sprintf("All %s tokens are rate-limited. Retry after %d seconds.", serviceName, lastAPIError.RetryAfter),
+			}, nil
+		}
 
-	log.Printf("[REQUEST-%d] COMPLETE service=%s token_id=%d duration_ms=%d results=%d",
-		reqID, serviceName, token.ID, responseTime, len(response.Results))
-
-	return response, nil, nil
-}
-
-// checkTokenExhaustion checks if all tokens for a service are exhausted
-func (r *Router) checkTokenExhaustion(serviceName string) error {
-	tokens, err := r.tokenRepo.GetByService(serviceName)
-	if err != nil {
-		return err
-	}
-
-	for _, token := range tokens {
-		if !token.IsExhausted() {
-			return nil // At least one token has quota
+		if lastAPIError.Type == handlers.ErrorTypeQuotaExceeded {
+			log.Printf("[REQUEST-%d] ERROR all_tokens_quota_exceeded service=%s", reqID, serviceName)
+			return nil, &models.ErrorResponse{
+				Error:   "quota_exhausted",
+				Service: serviceName,
+				Message: fmt.Sprintf("All %s tokens have exhausted their monthly quota. Try an alternative service.", serviceName),
+			}, nil
 		}
 	}
 
-	return fmt.Errorf("all tokens exhausted")
+	log.Printf("[REQUEST-%d] ERROR all_tokens_failed service=%s", reqID, serviceName)
+	return nil, &models.ErrorResponse{
+		Error:   "all_tokens_failed",
+		Service: serviceName,
+		Message: "All tokens for this service failed",
+	}, nil
 }
 
 // min returns the minimum of two integers
@@ -188,4 +288,44 @@ func (r *Router) GetAllServices() []string {
 		services = append(services, name)
 	}
 	return services
+}
+
+// CalculateRequestCost calculates the API cost based on request parameters
+// Different APIs count requests differently based on limit/max_results/numResults parameters
+func CalculateRequestCost(service string, requestBody []byte) int {
+	var req map[string]interface{}
+	if err := json.Unmarshal(requestBody, &req); err != nil {
+		return 1 // Default to 1 if parsing fails
+	}
+
+	// Check for various limit parameter names
+	switch service {
+	case "tavily":
+		if maxResults, ok := req["max_results"].(float64); ok && maxResults > 0 {
+			return int(maxResults)
+		}
+	case "exa":
+		if numResults, ok := req["numResults"].(float64); ok && numResults > 0 {
+			return int(numResults)
+		}
+	case "brave":
+		// Brave uses query params, not body
+		return 1
+	case "context7":
+		if limit, ok := req["limit"].(float64); ok && limit > 0 {
+			return int(limit)
+		}
+	default:
+		// Generic check for "limit" parameter
+		if limit, ok := req["limit"].(float64); ok && limit > 0 {
+			return int(limit)
+		}
+	}
+
+	return 1 // Default to 1
+}
+
+// UpdateTokenUsageByCost updates token usage by a calculated cost
+func (r *Router) UpdateTokenUsageByCost(tokenID int, cost int) error {
+	return r.tokenRepo.UpdateUsage(tokenID, cost)
 }

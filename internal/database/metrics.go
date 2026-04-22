@@ -9,14 +9,19 @@ import (
 
 // Metric represents a metrics record
 type Metric struct {
-	ID             int
-	Timestamp      time.Time
-	Service        string
-	TokenID        *int
-	RequestCount   int
-	CacheHit       bool
-	ResponseTimeMs *int
-	Error          *string
+	ID                  int
+	Timestamp           time.Time
+	Service             string
+	TokenID             *int
+	RequestCount        int
+	CacheHit            bool
+	ResponseTimeMs      *int
+	Error               *string
+	RequestStatus       *string
+	ResponseCode        *int
+	RetryAfter          *int
+	FallbackUsed        bool
+	FallbackFromTokenID *int
 }
 
 // MetricsRepository handles metrics-related database operations
@@ -32,10 +37,23 @@ func NewMetricsRepository(db *sql.DB) *MetricsRepository {
 // Create inserts a new metric record
 func (r *MetricsRepository) Create(metric *Metric) error {
 	query := `
-		INSERT INTO metrics (timestamp, service, token_id, request_count, cache_hit, response_time_ms, error)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO metrics (timestamp, service, token_id, request_count, cache_hit, response_time_ms, error, request_status, response_code, retry_after, fallback_used, fallback_from_token_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
-	result, err := r.db.Exec(query, metric.Timestamp, metric.Service, metric.TokenID, metric.RequestCount, metric.CacheHit, metric.ResponseTimeMs, metric.Error)
+	result, err := r.db.Exec(query,
+		metric.Timestamp,
+		metric.Service,
+		metric.TokenID,
+		metric.RequestCount,
+		metric.CacheHit,
+		metric.ResponseTimeMs,
+		metric.Error,
+		metric.RequestStatus,
+		metric.ResponseCode,
+		metric.RetryAfter,
+		metric.FallbackUsed,
+		metric.FallbackFromTokenID,
+	)
 	if err != nil {
 		return err
 	}
@@ -196,7 +214,7 @@ func (r *MetricsRepository) PurgeOld(days int) (int64, error) {
 	return result.RowsAffected()
 }
 
-// RecordRequest creates a metric record for a request
+// RecordRequest creates a metric record for a request (legacy method)
 func (r *MetricsRepository) RecordRequest(service string, tokenID *int, cacheHit bool, responseTimeMs int, err *models.ErrorResponse) error {
 	var errorStr *string
 	if err != nil {
@@ -212,6 +230,35 @@ func (r *MetricsRepository) RecordRequest(service string, tokenID *int, cacheHit
 		CacheHit:       cacheHit,
 		ResponseTimeMs: &responseTimeMs,
 		Error:          errorStr,
+	}
+
+	return r.Create(metric)
+}
+
+// RecordRequestWithStatus creates a metric record with request status information
+func (r *MetricsRepository) RecordRequestWithStatus(
+	service string,
+	tokenID *int,
+	cacheHit bool,
+	responseTimeMs int,
+	requestStatus *string,
+	responseCode *int,
+	retryAfter *int,
+	fallbackUsed bool,
+	fallbackFromTokenID *int,
+) error {
+	metric := &Metric{
+		Timestamp:           time.Now(),
+		Service:             service,
+		TokenID:             tokenID,
+		RequestCount:        1,
+		CacheHit:            cacheHit,
+		ResponseTimeMs:      &responseTimeMs,
+		RequestStatus:       requestStatus,
+		ResponseCode:        responseCode,
+		RetryAfter:          retryAfter,
+		FallbackUsed:        fallbackUsed,
+		FallbackFromTokenID: fallbackFromTokenID,
 	}
 
 	return r.Create(metric)

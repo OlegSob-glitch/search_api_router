@@ -98,9 +98,12 @@ func NewServer(cfg *config.Config) (*Server, error) {
 	// Create MCP server
 	mcp := router.NewMCPServer(r, cacheService)
 
+	// Create service config repository
+	serviceConfigRepo := router.NewServiceConfigRepository(db.DB)
+
 	// Create auth service and panel
 	authService := panel.NewAuthService(db.DB)
-	panelService := panel.NewPanelService(authService, tokenRepo, cacheRepo, metricsRepo)
+	panelService := panel.NewPanelService(authService, tokenRepo, cacheRepo, metricsRepo, serviceConfigRepo)
 
 	// Panel token will be generated on first visit to /panel/login or /panel/token-display
 

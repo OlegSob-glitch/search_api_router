@@ -284,3 +284,106 @@ func (r *TokenRepository) ResetMonthlyUsage() error {
 	_, err := r.db.Exec(query)
 	return err
 }
+
+// UpdateTokenHealthStatus updates the health status of a token
+func (r *TokenRepository) UpdateTokenHealthStatus(id int, status string, retryAfter int) error {
+	query := `UPDATE tokens SET health_status = ? WHERE id = ?`
+	_, err := r.db.Exec(query, status, id)
+	return err
+}
+
+// IncrementFailureCount increments the failure count for a token
+func (r *TokenRepository) IncrementFailureCount(id int) error {
+	query := `UPDATE tokens SET failure_count = failure_count + 1, last_failure_at = ? WHERE id = ?`
+	_, err := r.db.Exec(query, time.Now(), id)
+	return err
+}
+
+// ResetFailureCount resets the failure count for a token
+func (r *TokenRepository) ResetFailureCount(id int) error {
+	query := `UPDATE tokens SET failure_count = 0, last_failure_at = NULL WHERE id = ?`
+	_, err := r.db.Exec(query, id)
+	return err
+}
+
+// DecrementFailureCount decrements the failure count for a token (decay mechanism)
+func (r *TokenRepository) DecrementFailureCount(id int) error {
+	query := `UPDATE tokens SET failure_count = MAX(0, failure_count - 1) WHERE id = ?`
+	_, err := r.db.Exec(query, id)
+	return err
+}
+
+// SyncTokenCounter synchronizes the token counter to a specific value (used on quota exceeded)
+func (r *TokenRepository) SyncTokenCounter(id int, monthlyLimit int) error {
+	query := `UPDATE tokens SET used_this_month = ? WHERE id = ?`
+	_, err := r.db.Exec(query, monthlyLimit, id)
+	return err
+}
+
+// GetTokensNeedingRecovery returns tokens with free_limit_out status that need recovery check
+func (r *TokenRepository) GetTokensNeedingRecovery(service string, intervalHours int) ([]*models.Token, error) {
+	query := `
+		SELECT id, service, token, monthly_limit, used_this_month, last_used, is_active, health_status, created_at, last_recovery_check, failure_count, last_failure_at
+		FROM tokens
+		WHERE service = ? AND health_status = 'free_limit_out' AND is_active = 1
+		AND (last_recovery_check IS NULL OR last_recovery_check < datetime('now', '-' || ? || ' hours'))
+	`
+	rows, err := r.db.Query(query, service, intervalHours)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var tokens []*models.Token
+	for rows.Next() {
+		token := &models.Token{}
+		err := rows.Scan(
+			&token.ID,
+			&token.Service,
+			&token.Token,
+			&token.MonthlyLimit,
+			&token.UsedThisMonth,
+			&token.LastUsed,
+			&token.IsActive,
+			&token.HealthStatus,
+			&token.CreatedAt,
+			&token.LastRecoveryCheck,
+			&token.FailureCount,
+			&token.LastFailureAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		tokens = append(tokens, token)
+	}
+	return tokens, rows.Err()
+}
+
+// UpdateLastRecoveryCheck updates the last_recovery_check timestamp for a token
+func (r *TokenRepository) UpdateLastRecoveryCheck(id int) error {
+	query := `UPDATE tokens SET last_recovery_check = ? WHERE id = ?`
+	_, err := r.db.Exec(query, time.Now(), id)
+	return err
+}
+
+// IsDeprioritized checks if a token should be deprioritized due to repeated failures
+func (r *TokenRepository) IsDeprioritized(id int) (bool, error) {
+	query := `
+		SELECT failure_count, last_failure_at
+		FROM tokens WHERE id = ?
+	`
+	var failureCount int
+	var lastFailureAt *time.Time
+	err := r.db.QueryRow(query, id).Scan(&failureCount, &lastFailureAt)
+	if err != nil {
+		return false, err
+	}
+
+	// Deprioritize if failure_count >= 3 AND last_failure_at < 5 minutes ago
+	if failureCount >= 3 && lastFailureAt != nil {
+		if time.Since(*lastFailureAt) < 5*time.Minute {
+			return true, nil
+		}
+	}
+	return false, nil
+}
