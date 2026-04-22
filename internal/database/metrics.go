@@ -263,3 +263,79 @@ func (r *MetricsRepository) RecordRequestWithStatus(
 
 	return r.Create(metric)
 }
+
+// GetRecentRequestLogs retrieves recent request logs with all details
+func (r *MetricsRepository) GetRecentRequestLogs(limit int) ([]map[string]interface{}, error) {
+	query := `
+		SELECT
+			id, timestamp, service, token_id, request_count, cache_hit, response_time_ms, error,
+			request_status, response_code, retry_after, fallback_used, fallback_from_token_id
+		FROM metrics
+		ORDER BY timestamp DESC
+		LIMIT ?
+	`
+	rows, err := r.db.Query(query, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var logs []map[string]interface{}
+	for rows.Next() {
+		log := make(map[string]interface{})
+		var id int
+		var timestamp string
+		var service, requestStatus sql.NullString
+		var tokenID, requestCount, responseTimeMs, responseCode, retryAfter, fallbackFromTokenID sql.NullInt64
+		var cacheHit, fallbackUsed bool
+		var errorStr sql.NullString
+
+		err := rows.Scan(
+			&id,
+			&timestamp,
+			&service,
+			&tokenID,
+			&requestCount,
+			&cacheHit,
+			&responseTimeMs,
+			&errorStr,
+			&requestStatus,
+			&responseCode,
+			&retryAfter,
+			&fallbackUsed,
+			&fallbackFromTokenID,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		log["id"] = id
+		log["timestamp"] = timestamp
+		log["service"] = service.String
+		log["token_id"] = tokenID.Int64
+		log["request_status"] = requestStatus.String
+		log["response_time_ms"] = responseTimeMs.Int64
+		log["fallback_used"] = fallbackUsed
+
+		if responseCode.Valid {
+			log["response_code"] = responseCode.Int64
+		} else {
+			log["response_code"] = "-"
+		}
+
+		if errorStr.Valid {
+			log["error"] = errorStr.String
+		} else {
+			log["error"] = "-"
+		}
+
+		if fallbackFromTokenID.Valid {
+			log["fallback_from_token_id"] = fallbackFromTokenID.Int64
+		} else {
+			log["fallback_from_token_id"] = "-"
+		}
+
+		logs = append(logs, log)
+	}
+	return logs, rows.Err()
+}

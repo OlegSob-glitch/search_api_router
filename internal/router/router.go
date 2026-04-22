@@ -225,6 +225,32 @@ func (r *Router) Search(serviceName, query string) (*models.SearchResponse, *mod
 			log.Printf("[REQUEST-%d] TOKEN_RECOVERED service=%s token_id=%d", reqID, serviceName, selectedToken.ID)
 		}
 
+		// Calculate request cost based on service and response
+		// Default cost is 1, but some services charge based on results returned
+		requestCost := 1
+		switch serviceName {
+		case "tavily":
+			// Tavily charges based on max_results (default 10 in handler)
+			requestCost = 10
+		case "exa":
+			// Exa charges based on numResults (default 10 in handler)
+			requestCost = 10
+		case "context7":
+			// Context7 charges based on limit (default 10 in handler)
+			requestCost = 10
+		case "brave":
+			// Brave charges per query regardless of count
+			requestCost = 1
+		}
+
+		// Update token usage by calculated cost (instead of 1)
+		// Note: SelectAndIncrementToken already incremented by 1, so we need to adjust
+		if requestCost > 1 {
+			_ = r.tokenRepo.UpdateUsage(selectedToken.ID, requestCost-1)
+			log.Printf("[REQUEST-%d] COST_ADJUSTED service=%s token_id=%d cost=%d",
+				reqID, serviceName, selectedToken.ID, requestCost)
+		}
+
 		// Record success metric
 		status := "success"
 		fallbackFromTokenID := originalTokenID

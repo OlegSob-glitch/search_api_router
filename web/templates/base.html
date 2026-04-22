@@ -204,6 +204,7 @@
                 <a href="/panel/services" {{if eq .Page "services"}}class="active"{{end}}>Services</a>
                 <a href="/panel/cache" {{if eq .Page "cache"}}class="active"{{end}}>Cache</a>
                 <a href="/panel/metrics" {{if eq .Page "metrics"}}class="active"{{end}}>Metrics</a>
+                <a href="/panel/settings" {{if eq .Page "settings"}}class="active"{{end}}>Settings</a>
             </nav>
         </aside>
         <main class="main-content">
@@ -213,6 +214,8 @@
             {{template "cache_content" .}}
             {{else if eq .Page "metrics"}}
             {{template "metrics_content" .}}
+            {{else if eq .Page "settings"}}
+            {{template "settings_content" .}}
             {{end}}
         </main>
     </div>

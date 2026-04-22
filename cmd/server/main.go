@@ -141,6 +141,7 @@ func (s *Server) Start() error {
 	r.HandleFunc("/panel/services", s.panel.SessionMiddleware(s.panel.HandleServices))
 	r.HandleFunc("/panel/cache", s.panel.SessionMiddleware(s.panel.HandleCache))
 	r.HandleFunc("/panel/metrics", s.panel.SessionMiddleware(s.panel.HandleMetrics))
+	r.HandleFunc("/panel/settings", s.panel.SessionMiddleware(s.panel.HandleSettings))
 	r.HandleFunc("/panel/logout", s.panel.HandleLogout)
 
 	// API endpoints (session-protected)

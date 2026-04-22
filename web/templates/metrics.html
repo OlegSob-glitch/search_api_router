@@ -127,11 +127,14 @@ function applyFilters() {
     
     const rows = document.querySelectorAll('#requestLogTable tr');
     rows.forEach(row => {
-        const service = row.cells[1].textContent.toLowerCase();
-        const status = row.cells[3].textContent.toLowerCase();
+        // Get service from cell 1 (trim whitespace)
+        const service = row.cells[1].textContent.trim().toLowerCase();
+        // Get status from the span inside cell 3 (trim whitespace)
+        const statusCell = row.cells[3];
+        const status = statusCell.textContent ? statusCell.textContent.trim().toLowerCase() : '';
         
-        const serviceMatch = serviceFilter === '' || service === serviceFilter.toLowerCase();
-        const statusMatch = statusFilter === '' || status === statusFilter.toLowerCase();
+        const serviceMatch = serviceFilter === '' || service === serviceFilter;
+        const statusMatch = statusFilter === '' || status === statusFilter;
         
         row.style.display = (serviceMatch && statusMatch) ? '' : 'none';
     });

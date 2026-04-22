@@ -341,16 +341,25 @@ func (p *PanelService) HandleMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Get recent request logs
+	requestLogs, err := p.metricsRepo.GetRecentRequestLogs(100)
+	if err != nil {
+		http.Error(w, "Failed to load request logs", http.StatusInternalServerError)
+		return
+	}
+
 	data := struct {
-		Title   string
-		Page    string
-		Summary []map[string]interface{}
-		Days    int
+		Title       string
+		Page        string
+		Summary     []map[string]interface{}
+		RequestLogs []map[string]interface{}
+		Days        int
 	}{
-		Title:   "Metrics",
-		Page:    "metrics",
-		Summary: summary,
-		Days:    days,
+		Title:       "Metrics",
+		Page:        "metrics",
+		Summary:     summary,
+		RequestLogs: requestLogs,
+		Days:        days,
 	}
 
 	p.templates.ExecuteTemplate(w, "base", data)
