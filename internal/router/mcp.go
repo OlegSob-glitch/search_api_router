@@ -131,7 +131,7 @@ type ToolResponse struct {
 func (m *MCPServer) GetTools() []Tool {
 	return []Tool{
 		{
-			Name:        "@tavily",
+			Name:        "tavily",
 			Description: "Search the web using Tavily API. Best for general web searches with detailed content extraction.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
@@ -142,7 +142,7 @@ func (m *MCPServer) GetTools() []Tool {
 			}`),
 		},
 		{
-			Name:        "@exa",
+			Name:        "exa",
 			Description: "Search the web using Exa API. Neural search with semantic understanding.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
@@ -153,7 +153,7 @@ func (m *MCPServer) GetTools() []Tool {
 			}`),
 		},
 		{
-			Name:        "@brave",
+			Name:        "brave",
 			Description: "Search the web using Brave Search API. Fast and privacy-focused search.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
@@ -164,7 +164,7 @@ func (m *MCPServer) GetTools() []Tool {
 			}`),
 		},
 		{
-			Name:        "@context7",
+			Name:        "context7",
 			Description: "Search code documentation using Context7 API. Best for finding code and documentation.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
@@ -175,7 +175,7 @@ func (m *MCPServer) GetTools() []Tool {
 			}`),
 		},
 		{
-			Name:        "@read_cache",
+			Name:        "read_cache",
 			Description: "Search the local cache for previously cached search results. Returns cached entries matching the query.",
 			InputSchema: json.RawMessage(`{
 				"type": "object",
