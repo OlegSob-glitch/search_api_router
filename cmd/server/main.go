@@ -128,8 +128,11 @@ func (s *Server) Start() error {
 	r.HandleFunc("/health", s.handleHealth).Methods("GET")
 
 	// MCP/SSE endpoints
-	r.HandleFunc("/mcp", s.mcp.HandleHTTP).Methods("POST")
+	// For SSE transport, Roo Code expects:
+	// - Base URL + /sse for SSE connection (GET)
+	// - Base URL + /message for tool calls (POST)
 	r.HandleFunc("/mcp/sse", s.mcp.HandleSSE).Methods("GET")
+	r.HandleFunc("/mcp/message", s.mcp.HandleHTTP).Methods("POST")
 
 	// Root redirect to panel login
 	r.HandleFunc("/", s.handleRoot).Methods("GET")
