@@ -32,14 +32,78 @@ type Tool struct {
 	InputSchema json.RawMessage `json:"inputSchema"`
 }
 
-// ToolCall represents a tool call request
-type ToolCall struct {
+// JSONRPCRequest represents a JSON-RPC request
+type JSONRPCRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      *int64          `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+// JSONRPCResponse represents a JSON-RPC response
+type JSONRPCResponse struct {
+	JSONRPC string      `json:"jsonrpc"`
+	ID      *int64      `json:"id,omitempty"`
+	Result  interface{} `json:"result,omitempty"`
+	Error   *RPCError   `json:"error,omitempty"`
+}
+
+// RPCError represents a JSON-RPC error
+type RPCError struct {
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// InitializeParams represents params for initialize request
+type InitializeParams struct {
+	ProtocolVersion string                 `json:"protocolVersion"`
+	Capabilities    map[string]interface{} `json:"capabilities"`
+	ClientInfo      ClientInfo             `json:"clientInfo"`
+}
+
+// ClientInfo represents client implementation details
+type ClientInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// InitializeResult represents the response to initialize request
+type InitializeResult struct {
+	ProtocolVersion string             `json:"protocolVersion"`
+	Capabilities    ServerCapabilities `json:"capabilities"`
+	ServerInfo      ServerInfo         `json:"serverInfo"`
+}
+
+// ServerCapabilities represents server capabilities
+type ServerCapabilities struct {
+	Tools *ToolCapability `json:"tools"`
+}
+
+// ToolCapability represents tools capability
+type ToolCapability struct {
+	ListChanged bool `json:"listChanged"`
+}
+
+// ServerInfo represents server implementation details
+type ServerInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// ToolsListResult represents the response to tools/list
+type ToolsListResult struct {
+	Tools []Tool `json:"tools"`
+}
+
+// ToolCallParams represents params for tools/call
+type ToolCallParams struct {
 	Name      string                 `json:"name"`
 	Arguments map[string]interface{} `json:"arguments"`
 }
 
-// ToolResponse represents a tool call response
-type ToolResponse struct {
+// ToolCallResult represents the result of tools/call
+type ToolCallResult struct {
 	Content []ToolContent `json:"content"`
 	IsError bool          `json:"isError,omitempty"`
 }
@@ -49,6 +113,18 @@ type ToolContent struct {
 	Type string      `json:"type"`
 	Text string      `json:"text,omitempty"`
 	JSON interface{} `json:"json,omitempty"`
+}
+
+// ToolCall represents a tool call request (legacy type for internal use)
+type ToolCall struct {
+	Name      string                 `json:"name"`
+	Arguments map[string]interface{} `json:"arguments"`
+}
+
+// ToolResponse represents a tool call response (legacy type for internal use)
+type ToolResponse struct {
+	Content []ToolContent `json:"content"`
+	IsError bool          `json:"isError,omitempty"`
 }
 
 // GetTools returns the list of available tools
@@ -301,23 +377,125 @@ func (m *MCPServer) formatSearchResponse(response *models.SearchResponse, startT
 	}
 }
 
-// HandleHTTP handles HTTP requests for MCP tool calls
+// HandleHTTP handles HTTP requests for MCP JSON-RPC protocol
 func (m *MCPServer) HandleHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var call ToolCall
-	if err := json.NewDecoder(r.Body).Decode(&call); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+	var req JSONRPCRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		m.sendJSONRPCError(w, nil, -32700, "Parse error", nil)
 		return
 	}
 
+	switch req.Method {
+	case "initialize":
+		m.handleInitialize(w, &req)
+	case "notifications/initialized":
+		// Acknowledge initialized notification - return 202 with no body
+		w.WriteHeader(http.StatusAccepted)
+	case "tools/list":
+		m.handleToolsList(w, &req)
+	case "tools/call":
+		m.handleToolsCall(w, &req)
+	default:
+		m.sendJSONRPCError(w, req.ID, -32601, fmt.Sprintf("Method not found: %s", req.Method), nil)
+	}
+}
+
+// handleInitialize processes the initialize request
+func (m *MCPServer) handleInitialize(w http.ResponseWriter, req *JSONRPCRequest) {
+	var params InitializeParams
+	if len(req.Params) > 0 {
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			m.sendJSONRPCError(w, req.ID, -32602, "Invalid params", nil)
+			return
+		}
+	}
+
+	// Determine protocol version to return
+	protocolVersion := "2024-11-05"
+	if params.ProtocolVersion != "" {
+		protocolVersion = params.ProtocolVersion
+	}
+
+	result := InitializeResult{
+		ProtocolVersion: protocolVersion,
+		Capabilities: ServerCapabilities{
+			Tools: &ToolCapability{
+				ListChanged: true,
+			},
+		},
+		ServerInfo: ServerInfo{
+			Name:    "search-api-router",
+			Version: "1.0.0",
+		},
+	}
+
+	m.sendJSONRPCResponse(w, req.ID, result)
+}
+
+// handleToolsList processes tools/list request
+func (m *MCPServer) handleToolsList(w http.ResponseWriter, req *JSONRPCRequest) {
+	tools := m.GetTools()
+	result := ToolsListResult{
+		Tools: tools,
+	}
+	m.sendJSONRPCResponse(w, req.ID, result)
+}
+
+// handleToolsCall processes tools/call request
+func (m *MCPServer) handleToolsCall(w http.ResponseWriter, req *JSONRPCRequest) {
+	var params ToolCallParams
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		m.sendJSONRPCError(w, req.ID, -32602, "Invalid params", nil)
+		return
+	}
+
+	call := ToolCall{
+		Name:      params.Name,
+		Arguments: params.Arguments,
+	}
 	response := m.HandleToolCall(call)
 
+	result := ToolCallResult{
+		Content: response.Content,
+		IsError: response.IsError,
+	}
+
+	m.sendJSONRPCResponse(w, req.ID, result)
+}
+
+// sendJSONRPCResponse sends a successful JSON-RPC response
+func (m *MCPServer) sendJSONRPCResponse(w http.ResponseWriter, id *int64, result interface{}) {
+	resp := JSONRPCResponse{
+		JSONRPC: "2.0",
+		ID:      id,
+		Result:  result,
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	json.NewEncoder(w).Encode(resp)
+}
+
+// sendJSONRPCError sends a JSON-RPC error response
+func (m *MCPServer) sendJSONRPCError(w http.ResponseWriter, id *int64, code int, message string, data interface{}) {
+	resp := JSONRPCResponse{
+		JSONRPC: "2.0",
+		ID:      id,
+		Error: &RPCError{
+			Code:    code,
+			Message: message,
+		},
+	}
+	if data != nil {
+		if dataBytes, err := json.Marshal(data); err == nil {
+			resp.Error.Data = dataBytes
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
 }
 
 // HandleSSE handles Server-Sent Events for streaming responses
@@ -345,7 +523,7 @@ func (m *MCPServer) HandleSSE(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	messageURL := fmt.Sprintf("%s://%s/message", scheme, r.Host)
-	fmt.Fprintf(w, "event: endpoint\ndata: {\"url\": \"%s\"}\n\n", messageURL)
+	fmt.Fprintf(w, "event: endpoint\ndata: %s\n\n", messageURL)
 	flusher.Flush()
 
 	// Keep connection open - clients will POST to the endpoint for tool calls
