@@ -339,8 +339,8 @@ func (m *MCPServer) HandleSSE(w http.ResponseWriter, r *http.Request) {
 
 	// Send endpoint event with the message endpoint URL
 	// MCP clients will POST tool calls to this endpoint
-	// For SSE transport, Roo Code expects /message endpoint
-	fmt.Fprintf(w, "event: endpoint\ndata: {\"endpoint\": \"/message\"}\n\n")
+	// For SSE transport, Roo Code expects /message endpoint relative to base URL
+	fmt.Fprintf(w, "event: endpoint\ndata: {\"url\": \"/message\"}\n\n")
 	flusher.Flush()
 
 	// Keep connection open - clients will POST to the endpoint for tool calls
