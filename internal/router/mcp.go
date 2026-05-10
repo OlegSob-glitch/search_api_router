@@ -43,7 +43,7 @@ type JSONRPCRequest struct {
 // JSONRPCResponse represents a JSON-RPC response
 type JSONRPCResponse struct {
 	JSONRPC string      `json:"jsonrpc"`
-	ID      *int64      `json:"id,omitempty"`
+	ID      *int64      `json:"id"`
 	Result  interface{} `json:"result,omitempty"`
 	Error   *RPCError   `json:"error,omitempty"`
 }
@@ -498,12 +498,17 @@ func (m *MCPServer) sendJSONRPCError(w http.ResponseWriter, id *int64, code int,
 	json.NewEncoder(w).Encode(resp)
 }
 
-// HandleSSE handles Server-Sent Events for streaming responses
-// This follows the standard MCP protocol:
-// 1. Client connects via GET to establish SSE connection
-// 2. Server sends endpoint URL for message submission
-// 3. Client sends tool calls via POST to the endpoint
+// HandleSSE handles both SSE connections (GET) and JSON-RPC messages (POST)
+// For GET: establishes SSE connection and sends endpoint event
+// For POST: processes JSON-RPC messages (initialize, tools/list, tools/call)
 func (m *MCPServer) HandleSSE(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		// Handle JSON-RPC POST requests on /sse endpoint
+		m.HandleHTTP(w, r)
+		return
+	}
+
+	// GET request - establish SSE connection
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -516,18 +521,16 @@ func (m *MCPServer) HandleSSE(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Send endpoint event with the message endpoint URL
-	// MCP clients will POST tool calls to this endpoint
-	// For SSE transport, Roo Code expects full URL
+	// For Streamable HTTP, point to same endpoint
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	messageURL := fmt.Sprintf("%s://%s/message", scheme, r.Host)
+	messageURL := fmt.Sprintf("%s://%s/sse", scheme, r.Host)
 	fmt.Fprintf(w, "event: endpoint\ndata: %s\n\n", messageURL)
 	flusher.Flush()
 
 	// Keep connection open - clients will POST to the endpoint for tool calls
-	// This allows the server to stream responses back if needed
 	select {}
 }
 
