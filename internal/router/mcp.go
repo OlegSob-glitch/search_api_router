@@ -337,16 +337,9 @@ func (m *MCPServer) HandleSSE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Build the full endpoint URL including scheme and host
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	endpointURL := fmt.Sprintf("%s://%s/tools", scheme, r.Host)
-
-	// Send endpoint event with the full message endpoint URL
-	// This follows the MCP protocol specification
-	fmt.Fprintf(w, "event: endpoint\ndata: {\"url\": \"%s\"}\n\n", endpointURL)
+	// Send endpoint event with the message endpoint URL
+	// MCP clients will POST tool calls to this endpoint
+	fmt.Fprintf(w, "event: endpoint\ndata: {\"endpoint\": \"/tools\"}\n\n")
 	flusher.Flush()
 
 	// Keep connection open - clients will POST to the endpoint for tool calls
