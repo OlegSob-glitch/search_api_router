@@ -128,8 +128,8 @@ func (s *Server) Start() error {
 	r.HandleFunc("/health", s.handleHealth).Methods("GET")
 
 	// MCP/SSE endpoints
-	r.HandleFunc("/tools", s.mcp.HandleHTTP).Methods("POST")
-	r.HandleFunc("/tools/sse", s.mcp.HandleSSE).Methods("GET")
+	r.HandleFunc("/mcp", s.mcp.HandleHTTP).Methods("POST")
+	r.HandleFunc("/mcp/sse", s.mcp.HandleSSE).Methods("GET")
 
 	// Root redirect to panel login
 	r.HandleFunc("/", s.handleRoot).Methods("GET")
