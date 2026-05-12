@@ -6,7 +6,7 @@ search_api_router
 data/*.db
 
 # Configuration with secrets
-config.yaml
+# config.yaml is now tracked in git (contains no secrets)
 
 # Cookies and session data
 cookies.txt

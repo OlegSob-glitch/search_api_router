@@ -1,0 +1,29 @@
+server:
+  host: "0.0.0.0"
+  port: 8080
+  max_threads: 20
+  queue_size: 100
+
+database:
+  path: "./data/search_router.db"
+
+cache:
+  retention_months: 3
+  keyword_count: 3
+
+metrics:
+  retention_days: 15
+
+services:
+  tavily:
+    default_limit: 1000
+    api_base: "https://api.tavily.com"
+  exa:
+    default_limit: 1000
+    api_base: "https://api.exa.ai"
+  brave:
+    default_limit: 1000
+    api_base: "https://api.search.brave.com"
+  context7:
+    default_limit: 1000
+    api_base: "https://context7.com"
