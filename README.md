@@ -76,22 +76,35 @@ services:
 
 ## 3. Подключение к агенту
 
-### MCP-эндпоинт
+### MCP Streamable HTTP (рекомендуется)
 
-```
-POST http://your-server:8080/tools
-Content-Type: application/json
+Укажите в настройках MCP-клиента:
 
+```json
 {
-  "name": "@tavily",
-  "arguments": { "query": "your search query" }
+  "url": "http://your-server:8080/sse",
+  "type": "streamable-http"
 }
 ```
 
-### SSE-стриминг
+Один эндпоинт `/sse` обслуживает оба направления:
+- **GET** — устанавливает SSE-соединение
+- **POST** — принимает JSON-RPC запросы (tools/call, tools/list, initialize)
 
-```
-POST http://your-server:8080/tools/sse
+### Пример JSON-RPC вызова
+
+```bash
+curl -X POST http://your-server:8080/sse \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "@tavily",
+      "arguments": { "query": "your search query" }
+    }
+  }'
 ```
 
 ### Доступные инструменты
