@@ -63,6 +63,12 @@ func NewPanelService(
 // HandleLogin handles the login page
 func (p *PanelService) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
+		// Check rate limit before processing
+		if !p.authService.CheckRateLimit(r) {
+			http.Error(w, "Too many login attempts. Please try again later.", http.StatusTooManyRequests)
+			return
+		}
+
 		token := r.FormValue("token")
 		// First-time setup: generate token if no tokens exist
 		count, err := p.authService.CountTokens()
@@ -90,6 +96,7 @@ func (p *PanelService) HandleLogin(w http.ResponseWriter, r *http.Request) {
 				Name:     CookieName,
 				Value:    session.SessionToken,
 				HttpOnly: true,
+				SameSite: http.SameSiteStrictMode,
 				Path:     "/",
 				MaxAge:   int(SessionDuration.Seconds()),
 			})
@@ -110,6 +117,7 @@ func (p *PanelService) HandleLogin(w http.ResponseWriter, r *http.Request) {
 				Name:     CookieName,
 				Value:    session.SessionToken,
 				HttpOnly: true,
+				SameSite: http.SameSiteStrictMode,
 				Path:     "/",
 				MaxAge:   int(SessionDuration.Seconds()),
 			})
@@ -204,6 +212,7 @@ func (p *PanelService) HandleTokenAcknowledge(w http.ResponseWriter, r *http.Req
 		Name:     CookieName,
 		Value:    session.SessionToken,
 		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
 		Path:     "/",
 		MaxAge:   int(SessionDuration.Seconds()),
 	})
@@ -223,6 +232,7 @@ func (p *PanelService) HandleLogout(w http.ResponseWriter, r *http.Request) {
 		Name:     CookieName,
 		Value:    "",
 		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
 		Path:     "/",
 		MaxAge:   -1,
 	})

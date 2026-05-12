@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"search-api-router/internal/database"
@@ -16,10 +18,63 @@ import (
 // SessionDuration is the session timeout (24 hours)
 const SessionDuration = 24 * time.Hour
 
+// LoginRateLimit is the max login attempts per window per IP
+const LoginRateLimit = 5
+
+// LoginRateWindow is the time window for login rate limiting
+const LoginRateWindow = 1 * time.Minute
+
+// loginAttempt tracks a single login attempt
+type loginAttempt struct {
+	timestamp time.Time
+}
+
+// loginRateLimiter tracks login attempts per IP
+type loginRateLimiter struct {
+	mu       sync.Mutex
+	attempts map[string][]loginAttempt
+}
+
+func newLoginRateLimiter() *loginRateLimiter {
+	return &loginRateLimiter{
+		attempts: make(map[string][]loginAttempt),
+	}
+}
+
+// isAllowed checks if an IP can make a login attempt
+func (l *loginRateLimiter) isAllowed(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	windowStart := now.Add(-LoginRateWindow)
+
+	// Clean old attempts
+	attempts := l.attempts[ip]
+	valid := make([]loginAttempt, 0)
+	for _, a := range attempts {
+		if a.timestamp.After(windowStart) {
+			valid = append(valid, a)
+		}
+	}
+
+	// Check limit
+	if len(valid) >= LoginRateLimit {
+		l.attempts[ip] = valid
+		return false
+	}
+
+	// Record attempt
+	valid = append(valid, loginAttempt{timestamp: now})
+	l.attempts[ip] = valid
+	return true
+}
+
 // AuthService handles panel authentication
 type AuthService struct {
 	db          *sql.DB
 	sessionRepo *database.SessionRepository
+	rateLimiter *loginRateLimiter
 }
 
 // NewAuthService creates a new auth service
@@ -27,7 +82,27 @@ func NewAuthService(db *sql.DB) *AuthService {
 	return &AuthService{
 		db:          db,
 		sessionRepo: database.NewSessionRepository(db),
+		rateLimiter: newLoginRateLimiter(),
 	}
+}
+
+// CheckRateLimit checks if the IP is allowed to attempt login
+// Returns true if allowed, false if rate limited
+func (a *AuthService) CheckRateLimit(r *http.Request) bool {
+	// Extract IP from request
+	ip := r.RemoteAddr
+	// Handle X-Forwarded-For / X-Real-IP headers (for Docker/proxy)
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		ip = strings.Split(xff, ",")[0]
+		ip = strings.TrimSpace(ip)
+	} else if xri := r.Header.Get("X-Real-IP"); xri != "" {
+		ip = strings.TrimSpace(xri)
+	}
+	// Strip port from ip:port
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	}
+	return a.rateLimiter.isAllowed(ip)
 }
 
 // GenerateToken generates a new panel auth token
