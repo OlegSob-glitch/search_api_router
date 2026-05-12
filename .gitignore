@@ -22,7 +22,7 @@ cookies.txt
 .roo/
 
 # OpenSpec
-openspec/changes/archive/
+# (archive included in git for history)
 
 # OS files
 .DS_Store
