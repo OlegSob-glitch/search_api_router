@@ -17,12 +17,12 @@
 | **Хранилище** | SQLite, все данные в `data/` |
 
 ```
-Agent ──► POST /tools ──► Router ──► Tavily / Exa / Brave / Context7
-                              │
-                      ┌───────┴───────┐
-                      │   SQLite DB   │
+Agent ──► GET/POST /sse ──► Router ──► Tavily / Exa / Brave / Context7
+                               │
+                      ┌────────┴────────┐
+                      │   SQLite DB     │
                       │ tokens|cache|metrics │
-                      └───────────────┘
+                      └─────────────────┘
 ```
 
 ---
