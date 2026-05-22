@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 
 	"search-api-router/pkg/models"
@@ -118,63 +119,78 @@ func (r *CacheRepository) GetByExactQuery(query, source string) (*models.CacheEn
 	return entry, nil
 }
 
-// GetByKeywords retrieves cache entries matching any of the provided keywords
+// allKeywordsMatch checks if ALL provided keywords are present in the cached keywords string
+func allKeywordsMatch(cachedKeywords string, keywords []string) bool {
+	for _, kw := range keywords {
+		if !strings.Contains(cachedKeywords, kw) {
+			return false
+		}
+	}
+	return true
+}
+
+// GetByKeywords retrieves cache entries matching ALL of the provided keywords
 func (r *CacheRepository) GetByKeywords(keywords []string) ([]*models.CacheEntry, error) {
-	// Build query with keyword matching
+	if len(keywords) == 0 {
+		return nil, nil
+	}
+
+	// Use the first keyword to find candidate entries
 	query := `
 		SELECT id, url, header, snippet, content, source, exact_query, keywords, results_json, access_count, created_at, expires_at
 		FROM cache
 		WHERE keywords LIKE ?
 		ORDER BY access_count DESC
-		LIMIT 10
+		LIMIT 50
 	`
 
+	pattern := "%" + keywords[0] + "%"
+	rows, err := r.db.Query(query, pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
 	var entries []*models.CacheEntry
-	for _, keyword := range keywords {
-		pattern := "%" + keyword + "%"
-		rows, err := r.db.Query(query, pattern)
+	for rows.Next() {
+		entry := &models.CacheEntry{}
+		var exactQuery sql.NullString
+		var resultsJSON sql.NullString
+		err := rows.Scan(
+			&entry.ID,
+			&entry.URL,
+			&entry.Header,
+			&entry.Snippet,
+			&entry.Content,
+			&entry.Source,
+			&exactQuery,
+			&entry.Keywords,
+			&resultsJSON,
+			&entry.AccessCount,
+			&entry.CreatedAt,
+			&entry.ExpiresAt,
+		)
 		if err != nil {
 			return nil, err
 		}
-
-		for rows.Next() {
-			entry := &models.CacheEntry{}
-			var exactQuery sql.NullString
-			var resultsJSON sql.NullString
-			err := rows.Scan(
-				&entry.ID,
-				&entry.URL,
-				&entry.Header,
-				&entry.Snippet,
-				&entry.Content,
-				&entry.Source,
-				&exactQuery,
-				&entry.Keywords,
-				&resultsJSON,
-				&entry.AccessCount,
-				&entry.CreatedAt,
-				&entry.ExpiresAt,
-			)
-			if err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if exactQuery.Valid {
-				entry.ExactQuery = &exactQuery.String
-			}
-			if resultsJSON.Valid {
-				entry.ResultsJSON = &resultsJSON.String
-			}
-			// Skip expired entries
-			if !entry.IsExpired() {
-				entries = append(entries, entry)
-			}
+		if exactQuery.Valid {
+			entry.ExactQuery = &exactQuery.String
 		}
-		rows.Close()
-
-		if len(entries) > 0 {
-			break // Return on first match
+		if resultsJSON.Valid {
+			entry.ResultsJSON = &resultsJSON.String
 		}
+
+		// Skip expired entries
+		if entry.IsExpired() {
+			continue
+		}
+
+		// Require ALL keywords to match, not just the first one
+		if !allKeywordsMatch(entry.Keywords, keywords) {
+			continue
+		}
+
+		entries = append(entries, entry)
 	}
 
 	return entries, nil
