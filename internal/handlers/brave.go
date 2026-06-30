@@ -55,7 +55,7 @@ func (h *BraveHandler) Name() string {
 
 // Search performs a search using Brave Search API
 func (h *BraveHandler) Search(query string, token string) (*models.SearchResponse, *APIError) {
-	apiURL := h.apiBase + "/v1/search"
+	apiURL := h.apiBase + "/res/v1/web/search"
 
 	params := url.Values{}
 	params.Set("q", query)
@@ -116,7 +116,7 @@ func (h *BraveHandler) Search(query string, token string) (*models.SearchRespons
 
 // HealthCheck performs a health check using Brave Search API
 func (h *BraveHandler) HealthCheck(token string) (*HealthCheckResult, error) {
-	apiURL := h.apiBase + "/v1/search"
+	apiURL := h.apiBase + "/res/v1/web/search"
 
 	params := url.Values{}
 	params.Set("q", "test query")
